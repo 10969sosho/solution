@@ -4,6 +4,11 @@ Semua perubahan signifikan pada ADMS HRIS dicatat di sini.
 
 ## [Unreleased]
 
+### 2026-12-03 — Perbaikan 500 pada Laporan Absensi
+
+- Hasil proses absensi Jaga Malam kini selalu mengembalikan semua field ringkasan yang dipakai laporan.
+- Laporan memakai nilai default aman untuk status anomali dan keterlambatan masuk istirahat.
+
 ### 2026-12-03 — Revisi Payroll & Absensi A–D
 
 - Absensi Jaga Malam memakai jadwal 17:00–07:00 keesokan hari.

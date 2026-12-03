@@ -160,8 +160,13 @@ class AttendanceProcessingService
                 'check_out' => null,
             ],
             'late_minutes' => 0,
+            'late_break_in_minutes' => 0,
             'early_leave_minutes' => 0,
+            'overtime_minutes' => 0,
             'total_work_minutes' => 0,
+            'is_anomaly' => false,
+            'anomaly_reason' => null,
+            'ignored_scans' => [],
         ];
 
         $windowStart = $date->copy()->setTime(16, 0);

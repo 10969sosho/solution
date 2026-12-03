@@ -162,7 +162,7 @@ class ReportController extends Controller
                         : '-',
                     'work_minutes' => $this->spanMinutes($day),
                     'late_minutes' => $day['late_minutes'],
-                    'late_break_in_minutes' => $day['late_break_in_minutes'],
+                    'late_break_in_minutes' => $day['late_break_in_minutes'] ?? 0,
                     'early_leave_minutes' => $day['early_leave_minutes'],
                     'izin_no_deduction' => $izinNoDeduction,
                     'izin_salary_deduction' => $izinSalaryDeduction,
@@ -258,7 +258,7 @@ class ReportController extends Controller
                 $totalIzinTerlambat += $lateInPermit;
                 $totalIzinPulangAwal += $earlyPermit;
                 $totalLateMinutes += max(0, $day['late_minutes'] - $lateInPermit);
-                $totalLateBreakInMinutes += max(0, $day['late_break_in_minutes'] - $lateBreakPermit);
+                $totalLateBreakInMinutes += max(0, ($day['late_break_in_minutes'] ?? 0) - $lateBreakPermit);
                 $totalEarlyLeaveMinutes += max(0, $day['early_leave_minutes'] - $earlyPermit);
             }
 
@@ -311,7 +311,7 @@ class ReportController extends Controller
         }
 
         if ($day['present']) {
-            return $day['is_anomaly'] ? 'Anomali' : 'Hadir';
+            return ($day['is_anomaly'] ?? false) ? 'Anomali' : 'Hadir';
         }
 
         return 'Alpha';
