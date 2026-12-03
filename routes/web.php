@@ -17,6 +17,7 @@ use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PermitController;
 use App\Http\Controllers\PotonganTerlambatController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RawAttendanceLogController;
 use App\Http\Controllers\LokasiController;
 use App\Http\Controllers\DeviceController;
 use Illuminate\Support\Facades\Route;
@@ -90,6 +91,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/reports/attendance-detail', [ReportController::class, 'attendanceDetail'])->name('reports.attendanceDetail');
     Route::get('/reports/attendance-summary', [ReportController::class, 'attendanceSummary'])->name('reports.attendanceSummary');
     Route::get('/reports/attendance-incomplete', [ReportController::class, 'incompleteAttendance'])->name('reports.attendanceIncomplete');
+    Route::get('/reports/attendance-raw', [RawAttendanceLogController::class, 'index'])->name('reports.attendanceRaw');
     Route::get('/reports/yearly', [ReportController::class, 'yearly'])->name('reports.yearly');
 
     // Master data

@@ -14,6 +14,12 @@ Semua perubahan signifikan pada ADMS HRIS dicatat di sini.
 - Data fingerprint mesin tidak dihapus atau diubah oleh revisi ini.
 - Verifikasi: 95 test lulus.
 
+### 2026-12-03 — Laporan Log RAW Mesin
+
+- Ditambahkan menu Laporan → Log RAW Mesin dengan filter rentang tanggal, karyawan, ID/PIN, dan serial mesin.
+- Menampilkan ID/PIN, waktu scan, serial mesin, IP pengirim, status, dan payload raw yang diterima.
+- Data dibatasi 50 baris per halaman; statistik total dan rentang waktu menunjukkan seluruh isi `attendance_logs`.
+
 ### 2026-08-18 — Fase 4–5: Manajemen Izin & Pinjaman/Kasbon
 
 **Ditambahkan:**

@@ -136,6 +136,9 @@
                         <a href="{{ route('reports.attendanceIncomplete') }}" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->routeIs('reports.attendanceIncomplete') ? 'bg-blue-700 shadow-lg' : '' }}">
                             <i class="fas fa-user-times w-5"></i><span class="ml-3">Laporan Absen Tidak Lengkap</span>
                         </a>
+                        <a href="{{ route('reports.attendanceRaw') }}" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->routeIs('reports.attendanceRaw') ? 'bg-blue-700 shadow-lg' : '' }}">
+                            <i class="fas fa-fingerprint w-5"></i><span class="ml-3">Log RAW Mesin</span>
+                        </a>
                         <a href="/reports/attendance-summary" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->is('reports/attendance-summary*') ? 'bg-blue-700 shadow-lg' : '' }}">
                             <i class="fas fa-clipboard-check w-5"></i><span class="ml-3">Laporan Absen Ringkasan</span>
                         </a>
