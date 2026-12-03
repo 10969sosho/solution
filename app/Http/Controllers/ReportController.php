@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\Permit;
-use App\Models\PotonganTerlambat;
 use App\Models\WorkSetting;
 use App\Services\AttendanceProcessingService;
 use Carbon\Carbon;
@@ -127,6 +126,7 @@ class ReportController extends Controller
 
         $start = Carbon::parse($startDate);
         $end = Carbon::parse($endDate);
+        $reportContext = $this->attendanceService->prepareReportContext($employees, $start, $end);
 
         $reportData = [];
 
@@ -136,13 +136,10 @@ class ReportController extends Controller
             $totalLateMinutes = 0;
             $totalEarlyLeaveMinutes = 0;
 
-            $permitsByDate = Permit::where('employee_id', $employee->id)
-                ->whereBetween('permit_date', [$start->toDateString(), $end->toDateString()])
-                ->get()
-                ->groupBy(fn ($permit) => $permit->permit_date->toDateString());
+            $permitsByDate = $reportContext['permitsByEmployeeDate']->get($employee->id, collect());
 
             for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
-                $day = $this->attendanceService->processDay($employee, $date->copy());
+                $day = $this->attendanceService->processDay($employee, $date->copy(), $reportContext);
 
                 $permits = $permitsByDate->get($date->toDateString(), collect());
 
@@ -205,8 +202,6 @@ class ReportController extends Controller
 
         $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
         $positions = Employee::where('status', 'active')->distinct()->pluck('position')->filter()->values();
-        $potonganTerlamats = PotonganTerlambat::with('golongan')->get();
-
         return view('reports.attendance-detail', compact(
             'reportData',
             'startDate',
@@ -218,7 +213,6 @@ class ReportController extends Controller
             'positions',
             'employees',
             'employeeOptions',
-            'potonganTerlamats',
             'incompleteOnly'
         ));
     }

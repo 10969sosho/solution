@@ -6,6 +6,7 @@ use App\Models\AttendanceLog;
 use App\Models\Employee;
 use App\Models\EmployeeSchedule;
 use App\Models\SeasonalSchedule;
+use App\Models\Permit;
 use App\Models\WorkSetting;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -28,19 +29,64 @@ class AttendanceProcessingService
      *   ignored_scans: array
      * }
      */
-    public function processDay(Employee $employee, Carbon $date): array
+    public function prepareReportContext(Collection $employees, Carbon $start, Carbon $end): array
+    {
+        $employeeIds = $employees->modelKeys();
+        $userIds = $employees->flatMap(fn (Employee $employee) => $employee->getAdmsUserIds())->unique()->values();
+
+        $logsByUser = AttendanceLog::query()
+            ->whereIn('user_id', $userIds)
+            ->whereBetween('scan_time', [$start->copy()->startOfDay(), $end->copy()->addDay()->setTime(7, 0)])
+            ->orderBy('scan_time')
+            ->get()
+            ->groupBy('user_id');
+
+        $permitsByEmployeeDate = Permit::query()
+            ->whereIn('employee_id', $employeeIds)
+            ->whereBetween('permit_date', [$start->toDateString(), $end->toDateString()])
+            ->get()
+            ->groupBy('employee_id')
+            ->map(fn ($permits) => $permits->groupBy(fn (Permit $permit) => $permit->permit_date->toDateString()));
+
+        $employeeSchedules = EmployeeSchedule::query()
+            ->whereIn('employee_id', $employeeIds)
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->whereNull('effective_from')->orWhere('effective_from', '<=', $end->toDateString()))
+            ->orderByDesc('effective_from')
+            ->get()
+            ->groupBy('employee_id');
+
+        $workSettings = WorkSetting::query()
+            ->with('golongans')
+            ->where('is_active', true)
+            ->orderByRaw('CASE WHEN day IS NULL THEN 1 ELSE 0 END ASC')
+            ->get();
+
+        $seasonalSchedules = SeasonalSchedule::query()
+            ->active()
+            ->where('start_date', '<=', $end->toDateString())
+            ->where(fn ($query) => $query->whereNull('end_date')->orWhere('end_date', '>=', $start->toDateString()))
+            ->orderByDesc('start_date')
+            ->get();
+
+        return compact('logsByUser', 'permitsByEmployeeDate', 'employeeSchedules', 'workSettings', 'seasonalSchedules');
+    }
+
+    public function processDay(Employee $employee, Carbon $date, ?array $reportContext = null): array
     {
         if ($employee->is_night_guard) {
-            return $this->processNight($employee, $date);
+            return $this->processNight($employee, $date, $reportContext);
         }
         $userIds = $employee->getAdmsUserIds();
 
-        $logs = AttendanceLog::whereIn('user_id', $userIds)
-            ->whereBetween('scan_time', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])
-            ->orderBy('scan_time')
-            ->get();
+        $logs = $reportContext
+            ? $this->reportLogs($employee, $date->copy()->startOfDay(), $date->copy()->endOfDay(), $reportContext)
+            : AttendanceLog::whereIn('user_id', $userIds)
+                ->whereBetween('scan_time', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])
+                ->orderBy('scan_time')
+                ->get();
 
-        $schedule = $this->resolveSchedule($employee, $date);
+        $schedule = $this->resolveSchedule($employee, $date, $reportContext);
 
         $result = [
             'date' => $date->toDateString(),
@@ -142,7 +188,7 @@ class AttendanceProcessingService
     /**
      * Proses absensi jaga malam (17:00 - 07:00 keesokan harinya).
      */
-    public function processNight(Employee $employee, Carbon $date): array
+    public function processNight(Employee $employee, Carbon $date, ?array $reportContext = null): array
     {
         $result = [
             'date' => $date->toDateString(),
@@ -174,10 +220,12 @@ class AttendanceProcessingService
 
         $userIds = $employee->getAdmsUserIds();
 
-        $logs = AttendanceLog::whereIn('user_id', $userIds)
-            ->whereBetween('scan_time', [$windowStart, $windowEnd])
-            ->orderBy('scan_time')
-            ->get();
+        $logs = $reportContext
+            ? $this->reportLogs($employee, $windowStart, $windowEnd, $reportContext)
+            : AttendanceLog::whereIn('user_id', $userIds)
+                ->whereBetween('scan_time', [$windowStart, $windowEnd])
+                ->orderBy('scan_time')
+                ->get();
 
         if ($logs->isEmpty()) {
             return $result;
@@ -276,7 +324,7 @@ class AttendanceProcessingService
      * 3. Setting Jam Kerja per Golongan (WorkSetting) — fallback terakhir.
      * Keterlambatan, lembur, dan checklock selalu dihitung dari hasil hirarki ini (processDay).
      */
-    public function resolveSchedule(Employee $employee, Carbon $date): array
+    public function resolveSchedule(Employee $employee, Carbon $date, ?array $reportContext = null): array
     {
         if ($employee->is_night_guard) {
             return [
@@ -288,13 +336,17 @@ class AttendanceProcessingService
                 'source' => 'jaga_malam',
             ];
         }
-        $default = WorkSetting::getActiveForGolongan($employee->golongan_id, $date);
+        $default = $reportContext
+            ? $this->reportWorkSetting($employee->golongan_id, $date, $reportContext['workSettings'])
+            : WorkSetting::getActiveForGolongan($employee->golongan_id, $date);
 
-        $schedule = $employee->activeSchedule()
-            ->where(function ($q) use ($date) {
-                $q->whereNull('effective_from')->orWhere('effective_from', '<=', $date->toDateString());
-            })
-            ->first();
+        $schedule = $reportContext
+            ? ($reportContext['employeeSchedules']->get($employee->id, collect())->first(fn ($item) => ! $item->effective_from || $item->effective_from->lte($date)))
+            : $employee->activeSchedule()
+                ->where(function ($q) use ($date) {
+                    $q->whereNull('effective_from')->orWhere('effective_from', '<=', $date->toDateString());
+                })
+                ->first();
 
         $data = [
             'check_in_time' => $schedule?->check_in_time ?? $default?->check_in_time ?? '08:00:00',
@@ -305,7 +357,9 @@ class AttendanceProcessingService
             'source' => $schedule ? 'employee_schedule' : 'global',
         ];
 
-        $seasonal = SeasonalSchedule::forDate($date);
+        $seasonal = $reportContext
+            ? $reportContext['seasonalSchedules']->first(fn ($item) => $item->start_date->lte($date) && (! $item->end_date || $item->end_date->gte($date)))
+            : SeasonalSchedule::forDate($date);
         if ($seasonal) {
             $data['seasonal'] = $seasonal->name;
 
@@ -325,6 +379,52 @@ class AttendanceProcessingService
         }
 
         return $data;
+    }
+
+    private function reportLogs(Employee $employee, Carbon $start, Carbon $end, array $reportContext): Collection
+    {
+        $logs = collect();
+        foreach ($employee->getAdmsUserIds() as $userId) {
+            $logs = $logs->concat($reportContext['logsByUser']->get((string) $userId, collect()));
+        }
+
+        return $logs
+            ->filter(fn (AttendanceLog $log) => $log->scan_time->betweenIncluded($start, $end))
+            ->sortBy('scan_time')
+            ->values();
+    }
+
+    private function reportWorkSetting(?int $golonganId, Carbon $date, Collection $workSettings): ?WorkSetting
+    {
+        $dayName = match ($date->dayOfWeek) {
+            1 => 'Senin',
+            2 => 'Selasa',
+            3 => 'Rabu',
+            4 => 'Kamis',
+            5 => 'Jumat',
+            6 => 'Sabtu',
+            0 => 'Minggu',
+        };
+
+        foreach ($golonganId ? [$golonganId, null] : [null] as $candidateGolongan) {
+            foreach ($workSettings as $setting) {
+                $matchesGolongan = $candidateGolongan === null
+                    ? $setting->golongan_id === null
+                    : ((int) $setting->golongan_id === $candidateGolongan || $setting->golongans->contains('id', $candidateGolongan));
+
+                if (! $matchesGolongan) {
+                    continue;
+                }
+
+                if ($setting->day && ! in_array($dayName, explode(',', $setting->day), true)) {
+                    continue;
+                }
+
+                return $setting;
+            }
+        }
+
+        return null;
     }
 
     /**

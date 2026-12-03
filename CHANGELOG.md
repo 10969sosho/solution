@@ -4,6 +4,12 @@ Semua perubahan signifikan pada ADMS HRIS dicatat di sini.
 
 ## [Unreleased]
 
+### 2026-12-03 — Optimasi Laporan Absensi Rinci
+
+- Log mesin, izin, jadwal khusus, jadwal musiman, dan pengaturan jam kerja dimuat secara batch untuk rentang laporan.
+- Laporan tidak lagi menjalankan query absensi dan jadwal berulang untuk setiap karyawan pada setiap hari.
+- Data laporan dan aturan klasifikasi checklock tetap sama.
+
 ### 2026-12-03 — Laporan Absen Tidak Lengkap mengikuti Absensi Rinci
 
 - Filter laporan menggunakan rentang tanggal, nama karyawan, jabatan, dan lokasi seperti Laporan Absensi Rinci.
