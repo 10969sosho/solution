@@ -119,14 +119,29 @@ class ReportController extends Controller
             ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->input('search').'%'))
             ->orderBy('name');
 
-        $employees = $query->with(['jabatan', 'golongan', 'lokasi'])->get();
+        $employeePaginator = $query->with(['jabatan', 'golongan', 'lokasi'])
+            ->paginate(10)
+            ->withQueryString();
+        $employees = $employeePaginator->getCollection();
         $employeeOptions = Employee::query()->where('status', 'active')
             ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
             ->orderBy('name')->get();
 
         $start = Carbon::parse($startDate);
         $end = Carbon::parse($endDate);
-        $reportContext = $this->attendanceService->prepareReportContext($employees, $start, $end);
+        abort_if($end->lt($start), 422, 'Tanggal sampai harus sama atau setelah tanggal dari.');
+
+        $daysPerPage = 7;
+        $totalDays = $start->diffInDays($end) + 1;
+        $totalDayPages = max(1, (int) ceil($totalDays / $daysPerPage));
+        $dayPage = min($totalDayPages, max(1, (int) $request->input('day_page', 1)));
+        $displayStart = $start->copy()->addDays(($dayPage - 1) * $daysPerPage);
+        $displayEnd = $displayStart->copy()->addDays($daysPerPage - 1);
+        if ($displayEnd->gt($end)) {
+            $displayEnd = $end->copy();
+        }
+
+        $reportContext = $this->attendanceService->prepareReportContext($employees, $displayStart, $displayEnd);
 
         $reportData = [];
 
@@ -138,7 +153,7 @@ class ReportController extends Controller
 
             $permitsByDate = $reportContext['permitsByEmployeeDate']->get($employee->id, collect());
 
-            for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
+            for ($date = $displayStart->copy(); $date->lte($displayEnd); $date->addDay()) {
                 $day = $this->attendanceService->processDay($employee, $date->copy(), $reportContext);
 
                 $permits = $permitsByDate->get($date->toDateString(), collect());
@@ -213,7 +228,13 @@ class ReportController extends Controller
             'positions',
             'employees',
             'employeeOptions',
-            'incompleteOnly'
+            'incompleteOnly',
+            'employeePaginator',
+            'displayStart',
+            'displayEnd',
+            'dayPage',
+            'totalDayPages',
+            'totalDays'
         ));
     }
 

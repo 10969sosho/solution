@@ -18,6 +18,24 @@
         </form>
     </div>
 
+    <div class="bg-white rounded-xl shadow-sm px-6 py-4">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div>
+                <p class="font-semibold text-gray-800">Periode halaman ini: {{ $displayStart->format('d/m/Y') }} – {{ $displayEnd->format('d/m/Y') }}</p>
+                <p class="text-sm text-gray-500">{{ $employeePaginator->firstItem() ?? 0 }}–{{ $employeePaginator->lastItem() ?? 0 }} dari {{ number_format($employeePaginator->total()) }} karyawan · {{ $dayPage }} dari {{ $totalDayPages }} halaman tanggal</p>
+            </div>
+            @if($totalDayPages > 1)
+                <div class="flex items-center gap-2">
+                    <a href="{{ request()->fullUrlWithQuery(['day_page' => max(1, $dayPage - 1)]) }}" class="rounded-lg border px-3 py-2 text-sm {{ $dayPage <= 1 ? 'pointer-events-none opacity-40' : 'hover:bg-gray-50' }}">Sebelumnya</a>
+                    <a href="{{ request()->fullUrlWithQuery(['day_page' => min($totalDayPages, $dayPage + 1)]) }}" class="rounded-lg border px-3 py-2 text-sm {{ $dayPage >= $totalDayPages ? 'pointer-events-none opacity-40' : 'hover:bg-gray-50' }}">Berikutnya</a>
+                </div>
+            @endif
+        </div>
+        @if($employeePaginator->hasPages())
+            <div class="mt-3 border-t pt-3">{{ $employeePaginator->links() }}</div>
+        @endif
+    </div>
+
     <div class="bg-white rounded-xl shadow-sm overflow-x-auto">
         @forelse($reportData as $data)
         <div class="border-b border-gray-200 min-w-[1100px]">
