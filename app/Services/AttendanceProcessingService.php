@@ -34,12 +34,27 @@ class AttendanceProcessingService
         $employeeIds = $employees->modelKeys();
         $userIds = $employees->flatMap(fn (Employee $employee) => $employee->getAdmsUserIds())->unique()->values();
 
-        $logsByUser = AttendanceLog::query()
+        $logs = AttendanceLog::query()
             ->whereIn('user_id', $userIds)
             ->whereBetween('scan_time', [$start->copy()->startOfDay(), $end->copy()->addDay()->setTime(7, 0)])
             ->orderBy('scan_time')
-            ->get()
-            ->groupBy('user_id');
+            ->get();
+
+        $employeeIdsByUser = [];
+        foreach ($employees as $employee) {
+            foreach ($employee->getAdmsUserIds() as $userId) {
+                $employeeIdsByUser[(string) $userId][] = $employee->id;
+            }
+        }
+
+        $logsByEmployeeDate = [];
+        foreach ($logs as $log) {
+            foreach ($employeeIdsByUser[(string) $log->user_id] ?? [] as $employeeId) {
+                $logsByEmployeeDate[$employeeId][$log->scan_time->toDateString()][] = $log;
+            }
+        }
+        $logsByEmployeeDate = collect($logsByEmployeeDate)
+            ->map(fn ($days) => collect($days)->map(fn ($dayLogs) => collect($dayLogs)));
 
         $permitsByEmployeeDate = Permit::query()
             ->whereIn('employee_id', $employeeIds)
@@ -69,7 +84,7 @@ class AttendanceProcessingService
             ->orderByDesc('start_date')
             ->get();
 
-        return compact('logsByUser', 'permitsByEmployeeDate', 'employeeSchedules', 'workSettings', 'seasonalSchedules');
+        return compact('logsByEmployeeDate', 'permitsByEmployeeDate', 'employeeSchedules', 'workSettings', 'seasonalSchedules');
     }
 
     public function processDay(Employee $employee, Carbon $date, ?array $reportContext = null): array
@@ -383,15 +398,18 @@ class AttendanceProcessingService
 
     private function reportLogs(Employee $employee, Carbon $start, Carbon $end, array $reportContext): Collection
     {
-        $logs = collect();
-        foreach ($employee->getAdmsUserIds() as $userId) {
-            $logs = $logs->concat($reportContext['logsByUser']->get((string) $userId, collect()));
+        $employeeDays = $reportContext['logsByEmployeeDate']->get($employee->id, collect());
+
+        if (! $employee->is_night_guard) {
+            return $employeeDays->get($start->toDateString(), collect());
         }
 
-        return $logs
-            ->filter(fn (AttendanceLog $log) => $log->scan_time->betweenIncluded($start, $end))
-            ->sortBy('scan_time')
-            ->values();
+        $todayLogs = $employeeDays->get($start->toDateString(), collect())
+            ->filter(fn (AttendanceLog $log) => $log->scan_time->gte($start));
+        $tomorrowLogs = $employeeDays->get($start->copy()->addDay()->toDateString(), collect())
+            ->filter(fn (AttendanceLog $log) => $log->scan_time->lte($end));
+
+        return $todayLogs->concat($tomorrowLogs)->values();
     }
 
     private function reportWorkSetting(?int $golonganId, Carbon $date, Collection $workSettings): ?WorkSetting
