@@ -31,7 +31,7 @@ class AttendanceProcessingService
      */
     public function prepareReportContext(Collection $employees, Carbon $start, Carbon $end): array
     {
-        $employeeIds = $employees->modelKeys();
+        $employeeIds = $employees->pluck('id')->all();
         $userIds = $employees->flatMap(fn (Employee $employee) => $employee->getAdmsUserIds())->unique()->values();
 
         $logs = AttendanceLog::query()
@@ -287,13 +287,13 @@ class AttendanceProcessingService
     /**
      * Proses absensi satu bulan untuk satu karyawan (untuk laporan rincian & payroll).
      */
-    public function processMonth(Employee $employee, int $year, int $month): array
+    public function processMonth(Employee $employee, int $year, int $month, ?array $reportContext = null): array
     {
         $start = Carbon::create($year, $month, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
         $report = [
-            'schedule' => $this->resolveSchedule($employee, $start),
+            'schedule' => $this->resolveSchedule($employee, $start, $reportContext),
             'total_days' => 0,
             'days_present' => 0,
             'total_late_minutes' => 0,
@@ -306,7 +306,7 @@ class AttendanceProcessingService
         ];
 
         for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
-            $day = $this->processDay($employee, $date->copy());
+            $day = $this->processDay($employee, $date->copy(), $reportContext);
             $day['is_weekend'] = $date->isWeekend();
 
             if ($day['present']) {

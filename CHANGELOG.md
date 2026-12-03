@@ -4,6 +4,12 @@ Semua perubahan signifikan pada ADMS HRIS dicatat di sini.
 
 ## [Unreleased]
 
+### 2026-12-03 — Optimasi Laporan Lainnya
+
+- Rekap bulanan dan ringkasan rentang memuat log, izin, dan jadwal secara batch; daftar karyawan dipaginasi 10 per halaman.
+- Laporan libur menghitung total melalui satu query agregasi, bukan satu query per karyawan.
+- Laporan pinjaman dan mutasi memuat pinjaman serta pembayaran secara eager load untuk menghindari query berulang.
+
 ### 2026-12-03 — Optimasi Laporan Absensi Rinci
 
 - Log mesin, izin, jadwal khusus, jadwal musiman, dan pengaturan jam kerja dimuat secara batch untuk rentang laporan.

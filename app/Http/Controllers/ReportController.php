@@ -40,7 +40,13 @@ class ReportController extends Controller
                 abort(403, 'Anda tidak memiliki akses ke laporan karyawan non-operasional.');
             }
             if ($selectedEmployee) {
-                $report = $this->attendanceService->processMonth($selectedEmployee, $year, $month);
+                $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+                $reportContext = $this->attendanceService->prepareReportContext(
+                    collect([$selectedEmployee]),
+                    $monthStart,
+                    $monthStart->copy()->endOfMonth()
+                );
+                $report = $this->attendanceService->processMonth($selectedEmployee, $year, $month, $reportContext);
             }
         }
 
@@ -65,20 +71,26 @@ class ReportController extends Controller
         $location = $request->input('location');
         $position = $request->input('position');
 
-        $employees = Employee::query()
+        $employeeQuery = Employee::query()
             ->where('status', 'active')
             ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
             ->when($location, fn ($q) => $q->where('location', $location))
             ->when($position, fn ($q) => $q->where('position', $position))
-            ->orderBy('name')
-            ->get();
+            ->orderBy('name');
+
+        $employeePaginator = $employeeQuery->paginate(10)->withQueryString();
+        $employees = $employeePaginator->getCollection();
+        $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
+        $positions = Employee::where('status', 'active')->distinct()->pluck('position')->filter()->values();
 
         $workSetting = WorkSetting::getActive();
 
         $summary = [];
+        $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
+        $reportContext = $this->attendanceService->prepareReportContext($employees, $monthStart, $monthStart->copy()->endOfMonth());
 
         foreach ($employees as $employee) {
-            $report = $this->attendanceService->processMonth($employee, $year, $month);
+            $report = $this->attendanceService->processMonth($employee, $year, $month, $reportContext);
 
             $summary[] = [
                 'employee_id' => $employee->employee_id,
@@ -94,7 +106,7 @@ class ReportController extends Controller
             ];
         }
 
-        return view('reports.summary', compact('summary', 'year', 'month', 'location', 'position', 'workSetting'));
+        return view('reports.summary', compact('summary', 'year', 'month', 'location', 'position', 'workSetting', 'employeePaginator', 'locations', 'positions'));
     }
 
     public function attendanceDetail(Request $request)
@@ -255,13 +267,16 @@ class ReportController extends Controller
             ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->input('search').'%'))
             ->orderBy('name');
 
-        $employees = $query->with(['jabatan', 'golongan', 'lokasi'])->get();
+        $employeePaginator = $query->with(['jabatan', 'golongan', 'lokasi'])->paginate(10)->withQueryString();
+        $employees = $employeePaginator->getCollection();
         $employeeOptions = Employee::query()->where('status', 'active')
             ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
             ->orderBy('name')->get();
 
         $start = Carbon::parse($startDate);
         $end = Carbon::parse($endDate);
+        abort_if($end->lt($start), 422, 'Tanggal sampai harus sama atau setelah tanggal dari.');
+        $reportContext = $this->attendanceService->prepareReportContext($employees, $start, $end);
 
         $summary = [];
 
@@ -274,13 +289,10 @@ class ReportController extends Controller
             $totalLateBreakInMinutes = 0;
             $totalEarlyLeaveMinutes = 0;
 
-            $permitsByDate = Permit::where('employee_id', $employee->id)
-                ->whereBetween('permit_date', [$start->toDateString(), $end->toDateString()])
-                ->get()
-                ->groupBy(fn ($permit) => $permit->permit_date->toDateString());
+            $permitsByDate = $reportContext['permitsByEmployeeDate']->get($employee->id, collect());
 
             for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
-                $day = $this->attendanceService->processDay($employee, $date->copy());
+                $day = $this->attendanceService->processDay($employee, $date->copy(), $reportContext);
 
                 $permits = $permitsByDate->get($date->toDateString(), collect());
                 $latePermits = $permits->where('category', 'terlambat');
@@ -327,7 +339,8 @@ class ReportController extends Controller
             'locations',
             'positions',
             'employees',
-            'employeeOptions'
+            'employeeOptions',
+            'employeePaginator'
         ));
     }
 
@@ -382,26 +395,25 @@ class ReportController extends Controller
             ->orderBy('name');
 
         $employees = $query->get();
-        $employeeOptions = Employee::query()->where('status', 'active')
-            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
-            ->orderBy('name')->get();
 
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->endOfDay();
         abort_if($end->lt($start), 422, 'Sampai tanggal harus sama atau setelah dari tanggal.');
 
+        $liburByEmployee = \App\Models\DailyAttendance::query()
+            ->whereIn('employee_id', $employees->modelKeys())
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->where('keterangan', 'libur')
+            ->selectRaw('employee_id, COUNT(*) AS total_libur')
+            ->groupBy('employee_id')
+            ->pluck('total_libur', 'employee_id');
+
         $reportData = [];
 
         foreach ($employees as $employee) {
-            // Cek di DailyAttendance
-            $totalLibur = \App\Models\DailyAttendance::where('employee_id', $employee->id)
-                ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
-                ->where('keterangan', 'libur')
-                ->count();
-
             $reportData[] = [
                 'employee' => $employee,
-                'total_libur' => $totalLibur,
+                'total_libur' => (int) $liburByEmployee->get($employee->id, 0),
             ];
         }
 

@@ -71,6 +71,7 @@
             <p class="text-sm text-gray-500 mt-1">
                 Periode: {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
             </p>
+            <p class="text-xs text-gray-400 mt-1">Menampilkan {{ $employeePaginator->firstItem() ?? 0 }}–{{ $employeePaginator->lastItem() ?? 0 }} dari {{ number_format($employeePaginator->total()) }} karyawan.</p>
         </div>
 
         <div class="overflow-x-auto">
@@ -131,7 +132,7 @@
                 @php $summaryCollect = collect($summary); @endphp
                 <tfoot class="bg-gray-50 border-t border-gray-200">
                     <tr class="font-semibold">
-                        <td colspan="4" class="px-6 py-3 text-sm text-gray-700">Total</td>
+                        <td colspan="4" class="px-6 py-3 text-sm text-gray-700">Total halaman ini</td>
                         <td class="px-6 py-3 text-center text-sm text-blue-600">
                             {{ $summaryCollect->sum('total_izin_no_deduction') ?: '-' }}
                         </td>
@@ -155,6 +156,9 @@
                 @endif
             </table>
         </div>
+        @if($employeePaginator->hasPages())
+            <div class="border-t border-gray-200 px-6 py-4">{{ $employeePaginator->links() }}</div>
+        @endif
     </div>
 </div>
 @endsection

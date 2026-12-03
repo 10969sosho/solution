@@ -174,6 +174,7 @@ class LoanController extends Controller
         $employees = Employee::query()
             ->where('status', 'active')
             ->whereHas('loans')
+            ->with(['loans' => fn ($query) => $query->with(['payments' => fn ($payments) => $payments->orderBy('payment_date')])->orderBy('loan_date')])
             ->when($employeeId, fn ($q) => $q->whereKey($employeeId))
             ->orderBy('name')
             ->get();
@@ -181,10 +182,10 @@ class LoanController extends Controller
         $mutasi = [];
 
         foreach ($employees as $employee) {
-            $loans = $employee->loans()->with('payments')->orderBy('loan_date')->get();
+            $loans = $employee->loans;
 
             foreach ($loans as $loan) {
-                $payments = $loan->payments()->orderBy('payment_date')->get();
+                $payments = $loan->payments;
 
                 $mutasi[] = [
                     'employee_id' => $employee->employee_id,
@@ -193,7 +194,7 @@ class LoanController extends Controller
                     'loan_date' => $loan->loan_date->format('d M Y'),
                     'principal' => (float) $loan->principal,
                     'total_paid' => (float) $payments->sum('amount'),
-                    'remaining' => $loan->remaining_balance,
+                    'remaining' => max(0, (float) $loan->principal - (float) $payments->sum('amount')),
                     'status' => $loan->status,
                     'payments' => $payments,
                 ];
@@ -215,6 +216,7 @@ class LoanController extends Controller
         $employees = Employee::query()
             ->where('status', 'active')
             ->whereHas('loans')
+            ->with(['loans.payments'])
             ->when($employeeId, fn ($q) => $q->whereKey($employeeId))
             ->orderBy('name')
             ->get();
@@ -231,7 +233,7 @@ class LoanController extends Controller
         $nextMonthName = $monthNames[$nextMonthDate->month];
 
         foreach ($employees as $employee) {
-            $loans = $employee->loans()->with('payments')->orderBy('loan_date')->get();
+            $loans = $employee->loans->sortBy('loan_date');
 
             $periodStart = now()->setDate($year, $month, 1)->startOfMonth();
             $sisaBefore = $loans->filter(fn ($loan) => $loan->loan_date->lt($periodStart))
