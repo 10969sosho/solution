@@ -100,6 +100,11 @@ class ReportController extends Controller
 
     public function attendanceDetail(Request $request)
     {
+        return $this->attendanceDetailReport($request, false);
+    }
+
+    private function attendanceDetailReport(Request $request, bool $incompleteOnly)
+    {
         $startDate = $request->input('start_date', now()->startOfMonth()->toDateString());
         $endDate = $request->input('end_date', now()->toDateString());
         $location = $request->input('location');
@@ -112,6 +117,7 @@ class ReportController extends Controller
             ->when($location, fn ($q) => $q->where('location', $location))
             ->when($position, fn ($q) => $q->where('position', $position))
             ->when($employeeId, fn ($q) => $q->where('id', $employeeId))
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->input('search').'%'))
             ->orderBy('name');
 
         $employees = $query->with(['jabatan', 'golongan', 'lokasi'])->get();
@@ -145,7 +151,7 @@ class ReportController extends Controller
                 $izinTerlambat = $permits->where('category', 'terlambat')->sum('late_minutes');
                 $izinPulangAwal = $permits->where('category', 'pulang_awal')->sum('duration_minutes');
 
-                $dailyDetails[] = [
+                $dailyDetail = [
                     'date' => $date->toDateString(),
                     'status' => $this->attendanceStatus($day, $permits),
                     'check_in' => $day['check_locks']['check_in']
@@ -170,18 +176,31 @@ class ReportController extends Controller
                     'izin_pulang_awal' => $izinPulangAwal,
                 ];
 
+                $hasMissingChecklock = in_array('-', [
+                    $dailyDetail['check_in'],
+                    $dailyDetail['break_out'],
+                    $dailyDetail['break_in'],
+                    $dailyDetail['check_out'],
+                ], true);
+
+                if (! $incompleteOnly || $hasMissingChecklock) {
+                    $dailyDetails[] = $dailyDetail;
+                }
+
                 $totalWorkMinutes += $day['total_work_minutes'];
                 $totalLateMinutes += $day['late_minutes'];
                 $totalEarlyLeaveMinutes += $day['early_leave_minutes'];
             }
 
-            $reportData[] = [
-                'employee' => $employee,
-                'daily_details' => $dailyDetails,
-                'total_work_minutes' => $totalWorkMinutes,
-                'total_late_minutes' => $totalLateMinutes,
-                'total_early_leave_minutes' => $totalEarlyLeaveMinutes,
-            ];
+            if (! $incompleteOnly || $dailyDetails !== []) {
+                $reportData[] = [
+                    'employee' => $employee,
+                    'daily_details' => $dailyDetails,
+                    'total_work_minutes' => $totalWorkMinutes,
+                    'total_late_minutes' => $totalLateMinutes,
+                    'total_early_leave_minutes' => $totalEarlyLeaveMinutes,
+                ];
+            }
         }
 
         $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
@@ -199,7 +218,8 @@ class ReportController extends Controller
             'positions',
             'employees',
             'employeeOptions',
-            'potonganTerlamats'
+            'potonganTerlamats',
+            'incompleteOnly'
         ));
     }
 
@@ -325,34 +345,7 @@ class ReportController extends Controller
      */
     public function incompleteAttendance(Request $request)
     {
-        $date = Carbon::parse($request->input('date', now()->toDateString()));
-        $employeeFilter = $request->input('employee_id');
-        $employeeSearch = $request->input('search');
-        $employeeList = Employee::query()->where('status', 'active')
-            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
-            ->orderBy('name')->get();
-        $employees = Employee::query()->where('status', 'active')
-            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
-            ->when($request->filled('employee_id'), fn ($q) => $q->where('id', $employeeFilter))
-            ->when($employeeSearch, fn ($q) => $q->where('name', 'like', '%'.$employeeSearch.'%'))
-            ->when($request->filled('location'), fn ($q) => $q->where('location', $request->input('location')))
-            ->when($request->filled('position'), fn ($q) => $q->where('position', $request->input('position')))
-            ->with(['jabatan', 'lokasi'])->orderBy('name')->get();
-        $incomplete = [];
-        foreach ($employees as $employee) {
-            $record = \App\Models\DailyAttendance::whereDate('date', $date->toDateString())->where('employee_id', $employee->id)->first();
-            if ($record) {
-                $times = collect(['check_in' => $record->check_in, 'break_out' => $record->break_out, 'break_in' => $record->break_in, 'check_out' => $record->check_out]);
-            } else {
-                $day = $this->attendanceService->processDay($employee, $date->copy());
-                $times = collect($day['check_locks'])->map(fn ($lock) => $lock['scan_time'] ?? null);
-            }
-            $missing = $times->filter(fn ($time) => ! $time)->keys()->all();
-            if ($missing) $incomplete[] = ['employee' => $employee, 'missing' => $missing];
-        }
-        $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
-        $positions = Employee::where('status', 'active')->distinct()->pluck('position')->filter()->values();
-        return view('reports.attendance-incomplete', ['date' => $date, 'incomplete' => $incomplete, 'employees' => $employeeList, 'locations' => $locations, 'positions' => $positions]);
+        return $this->attendanceDetailReport($request, true);
     }
 
     public function yearly(Request $request)

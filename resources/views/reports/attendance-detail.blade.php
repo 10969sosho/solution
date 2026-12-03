@@ -1,13 +1,13 @@
 @extends('layouts.app')
 
-@section('title', 'Laporan Absensi Rinci - ADMS')
-@section('page-title', 'Laporan Absensi Rinci')
-@section('page-subtitle', 'Detail absensi karyawan per hari')
+@section('title', !empty($incompleteOnly) ? 'Laporan Absen Tidak Lengkap - ADMS' : 'Laporan Absensi Rinci - ADMS')
+@section('page-title', !empty($incompleteOnly) ? 'Laporan Absen Tidak Lengkap' : 'Laporan Absensi Rinci')
+@section('page-subtitle', !empty($incompleteOnly) ? 'Hanya menampilkan hari dengan jam Masuk, Istirahat, Masuk Istirahat, atau Pulang yang kosong' : 'Detail absensi karyawan per hari')
 
 @section('content')
 <div class="space-y-6">
     <div class="bg-white rounded-xl shadow-sm p-6">
-        <form method="GET" action="{{ route('reports.attendanceDetail') }}" class="grid grid-cols-1 md:grid-cols-6 gap-4">
+        <form method="GET" action="{{ !empty($incompleteOnly) ? route('reports.attendanceIncomplete') : route('reports.attendanceDetail') }}" class="grid grid-cols-1 md:grid-cols-6 gap-4">
             <input type="date" name="start_date" value="{{ $startDate }}" required class="w-full px-4 py-2 border rounded-lg">
             <input type="date" name="end_date" value="{{ $endDate }}" required class="w-full px-4 py-2 border rounded-lg">
             <select name="location" class="w-full px-4 py-2 border rounded-lg"><option value="">Semua lokasi</option>@foreach($locations as $loc)<option value="{{ $loc }}" @selected($location == $loc)>{{ $loc }}</option>@endforeach</select>
@@ -43,7 +43,7 @@
             </table>
         </div>
         @empty
-        <p class="p-12 text-center text-gray-500">Tidak ada data absensi untuk filter yang dipilih.</p>
+        <p class="p-12 text-center text-gray-500">{{ !empty($incompleteOnly) ? 'Tidak ada absensi bolong untuk filter yang dipilih.' : 'Tidak ada data absensi untuk filter yang dipilih.' }}</p>
         @endforelse
     </div>
 </div>

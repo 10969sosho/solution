@@ -4,6 +4,11 @@ Semua perubahan signifikan pada ADMS HRIS dicatat di sini.
 
 ## [Unreleased]
 
+### 2026-12-03 — Laporan Absen Tidak Lengkap mengikuti Absensi Rinci
+
+- Filter laporan menggunakan rentang tanggal, nama karyawan, jabatan, dan lokasi seperti Laporan Absensi Rinci.
+- Tampilan tabel menampilkan detail checklock yang sama; hanya hari dengan salah satu jam Masuk/Istirahat/Masuk Istirahat/Pulang kosong yang ditampilkan.
+
 ### 2026-12-03 — Perbaikan 500 pada Laporan Absensi
 
 - Hasil proses absensi Jaga Malam kini selalu mengembalikan semua field ringkasan yang dipakai laporan.
