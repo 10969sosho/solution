@@ -1,110 +1,130 @@
 @extends('layouts.app')
 
 @section('title', 'Log RAW Mesin')
+@section('page-title', 'Log RAW Mesin')
+@section('page-subtitle', 'Riwayat scan yang diterima langsung dari mesin absensi')
 
 @section('content')
-<div class="container mx-auto px-4 py-6 space-y-5">
-    <div>
-        <h1 class="text-2xl font-bold text-gray-800">Log RAW Mesin Absensi</h1>
-        <p class="mt-1 text-sm text-gray-500">Data scan yang diterima aplikasi dari mesin. ID/PIN dan payload ditampilkan apa adanya untuk penelusuran.</p>
+<div class="space-y-6">
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <div class="rounded-xl border-l-4 border-blue-500 bg-white p-6 shadow-sm">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="mb-1 text-sm text-gray-500">Log sesuai filter</p>
+                    <p class="text-3xl font-bold text-gray-800">{{ number_format($matchingCount) }}</p>
+                    <p class="mt-2 text-xs text-gray-400"><i class="fas fa-list mr-1"></i>{{ !empty($filters['start_date']) || !empty($filters['end_date']) ? 'Rentang tanggal terpilih' : 'Semua tanggal' }}</p>
+                </div>
+                <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-100"><i class="fas fa-fingerprint text-xl text-blue-600"></i></div>
+            </div>
+        </div>
+        <div class="rounded-xl border-l-4 border-green-500 bg-white p-6 shadow-sm">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="mb-1 text-sm text-gray-500">Total log tersimpan</p>
+                    <p class="text-3xl font-bold text-gray-800">{{ number_format((int) $databaseStats->total) }}</p>
+                    <p class="mt-2 text-xs text-gray-400"><i class="fas fa-database mr-1"></i>Data scan di database</p>
+                </div>
+                <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-green-100"><i class="fas fa-server text-xl text-green-600"></i></div>
+            </div>
+        </div>
+        <div class="rounded-xl border-l-4 border-orange-500 bg-white p-6 shadow-sm">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="mb-1 text-sm text-gray-500">Scan Terakhir</p>
+                    <p class="text-xl font-bold text-gray-800">{{ $databaseStats->newest_scan ? \Carbon\Carbon::parse($databaseStats->newest_scan)->format('d/m/Y H:i:s') : '-' }}</p>
+                    <p class="mt-2 text-xs text-gray-400"><i class="fas fa-clock mr-1"></i>Waktu dari log mesin</p>
+                </div>
+                <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-orange-100"><i class="fas fa-history text-xl text-orange-600"></i></div>
+            </div>
+        </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="rounded-xl border bg-white p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Total log tersimpan</p>
-            <p class="mt-1 text-2xl font-bold text-gray-900">{{ number_format((int) $databaseStats->total) }}</p>
+    <div class="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div class="border-b border-gray-200 px-6 py-4">
+            <h3 class="text-lg font-semibold text-gray-800"><i class="fas fa-filter mr-2 text-blue-600"></i>Filter Log Absensi</h3>
+            <p class="mt-1 text-sm text-gray-500">Pilih tanggal, karyawan, ID/PIN, atau mesin untuk menelusuri scan.</p>
         </div>
-        <div class="rounded-xl border bg-white p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Scan paling awal</p>
-            <p class="mt-1 font-semibold text-gray-900">{{ $databaseStats->oldest_scan ? \Carbon\Carbon::parse($databaseStats->oldest_scan)->format('d/m/Y H:i:s') : '-' }}</p>
-        </div>
-        <div class="rounded-xl border bg-white p-4">
-            <p class="text-xs font-medium uppercase tracking-wide text-gray-500">Scan paling baru</p>
-            <p class="mt-1 font-semibold text-gray-900">{{ $databaseStats->newest_scan ? \Carbon\Carbon::parse($databaseStats->newest_scan)->format('d/m/Y H:i:s') : '-' }}</p>
-        </div>
+        <form method="GET" class="grid grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-6">
+            <label class="text-sm font-medium text-gray-700">Dari tanggal
+                <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="mt-1 w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Sampai tanggal
+                <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" class="mt-1 w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Nama karyawan
+                <select name="employee_id" class="mt-1 w-full rounded-lg border-gray-300 text-sm" data-searchable="true">
+                    <option value="">Semua karyawan</option>
+                    @foreach($employees as $employee)
+                        <option value="{{ $employee->id }}" @selected(($filters['employee_id'] ?? '') == $employee->id)>{{ $employee->name }} — {{ $employee->employee_id }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="text-sm font-medium text-gray-700">ID / PIN mesin
+                <input type="search" name="user_id" value="{{ $filters['user_id'] ?? '' }}" placeholder="Contoh: 375" class="mt-1 w-full rounded-lg border-gray-300 text-sm focus:border-blue-500 focus:ring-blue-500">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Mesin
+                <select name="machine_sn" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                    <option value="">Semua mesin</option>
+                    @foreach($machines as $machine)
+                        <option value="{{ $machine }}" @selected(($filters['machine_sn'] ?? '') === $machine)>{{ $machine }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <div class="flex items-end gap-2">
+                <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"><i class="fas fa-search mr-1"></i>Filter</button>
+                <a href="{{ route('reports.attendanceRaw') }}" class="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-50">Reset</a>
+            </div>
+        </form>
     </div>
 
-    <form method="GET" class="grid grid-cols-1 gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
-        <label class="text-xs font-medium text-gray-600">Dari tanggal
-            <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
-        </label>
-        <label class="text-xs font-medium text-gray-600">Sampai tanggal
-            <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
-        </label>
-        <label class="text-xs font-medium text-gray-600">Nama karyawan
-            <select name="employee_id" class="mt-1 w-full rounded-lg border-gray-300 text-sm" data-searchable="true">
-                <option value="">Semua karyawan</option>
-                @foreach($employees as $employee)
-                    <option value="{{ $employee->id }}" @selected(($filters['employee_id'] ?? '') == $employee->id)>{{ $employee->name }} — {{ $employee->employee_id }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label class="text-xs font-medium text-gray-600">ID / PIN mesin
-            <input type="search" name="user_id" value="{{ $filters['user_id'] ?? '' }}" placeholder="Contoh: 375" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
-        </label>
-        <label class="text-xs font-medium text-gray-600">Mesin
-            <select name="machine_sn" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
-                <option value="">Semua mesin</option>
-                @foreach($machines as $machine)
-                    <option value="{{ $machine }}" @selected(($filters['machine_sn'] ?? '') === $machine)>{{ $machine }}</option>
-                @endforeach
-            </select>
-        </label>
-        <div class="flex items-end gap-2">
-            <button type="submit" class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Filter</button>
-            <a href="{{ route('reports.attendanceRaw') }}" class="rounded-lg border px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Reset</a>
+    <div class="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div class="flex flex-col gap-2 border-b border-gray-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h3 class="text-lg font-semibold text-gray-800"><i class="fas fa-stream mr-2 text-blue-600"></i>Riwayat Scan Mesin</h3>
+                <p class="mt-1 text-sm text-gray-500">Menampilkan {{ $logs->firstItem() ?? 0 }}–{{ $logs->lastItem() ?? 0 }} dari {{ number_format($matchingCount) }} log</p>
+            </div>
+            <span class="text-sm text-gray-500">50 baris per halaman</span>
         </div>
-    </form>
-
-    <div class="flex items-center justify-between text-sm text-gray-600">
-        <span>{{ number_format($matchingCount) }} log cocok · halaman {{ $logs->currentPage() }} dari {{ max(1, $logs->lastPage()) }}</span>
-        <span>50 baris per halaman</span>
-    </div>
-
-    <div class="overflow-x-auto rounded-xl border bg-white shadow-sm">
-        <table class="min-w-full text-left text-sm">
-            <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
-                <tr>
-                    <th class="px-4 py-3">Waktu Scan</th>
-                    <th class="px-4 py-3">Nama Terpetakan</th>
-                    <th class="px-4 py-3">ID / PIN Raw</th>
-                    <th class="px-4 py-3">Mesin</th>
-                    <th class="px-4 py-3">Status Raw</th>
-                    <th class="px-4 py-3">IP Pengirim</th>
-                    <th class="px-4 py-3">Payload</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100">
-                @forelse($logs as $log)
-                    <tr class="align-top hover:bg-blue-50/40">
-                        <td class="whitespace-nowrap px-4 py-3 font-medium text-gray-900">{{ $log->scan_time?->format('d/m/Y H:i:s') ?? '-' }}</td>
-                        <td class="px-4 py-3">
-                            <div class="font-medium text-gray-900">{{ $log->matched_employee?->name ?? 'Tidak terpetakan' }}</div>
-                            @if($log->matched_employee)
-                                <div class="text-xs text-gray-500">{{ $log->matched_employee->position ?? $log->matched_employee->department ?? '-' }}</div>
-                            @endif
-                        </td>
-                        <td class="px-4 py-3 font-mono">{{ $log->user_id }}</td>
-                        <td class="px-4 py-3">
-                            <div>{{ $log->device?->name ?? 'Mesin belum terdaftar' }}</div>
-                            <div class="font-mono text-xs text-gray-500">{{ $log->machine_sn }}</div>
-                        </td>
-                        <td class="px-4 py-3"><span class="rounded bg-gray-100 px-2 py-1 font-mono text-xs">{{ $log->status }}</span></td>
-                        <td class="px-4 py-3 font-mono text-xs text-gray-600">{{ $log->ip_address ?? '-' }}</td>
-                        <td class="px-4 py-3">
-                            <details>
-                                <summary class="cursor-pointer font-medium text-blue-700">Lihat data raw</summary>
-                                <pre class="mt-2 max-w-xl overflow-x-auto rounded-lg bg-gray-900 p-3 text-xs text-green-100">{{ json_encode($log->raw_data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '-' }}</pre>
-                            </details>
-                        </td>
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead class="border-b border-gray-200 bg-gray-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"><i class="fas fa-clock mr-2"></i>Waktu Scan</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"><i class="fas fa-user mr-2"></i>Karyawan</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"><i class="fas fa-id-badge mr-2"></i>ID / PIN Mesin</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500"><i class="fas fa-fingerprint mr-2"></i>Mesin</th>
                     </tr>
-                @empty
-                    <tr><td colspan="7" class="px-4 py-12 text-center text-gray-500">Tidak ada log untuk filter ini.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                    @forelse($logs as $log)
+                        <tr class="transition-colors hover:bg-gray-50">
+                            <td class="whitespace-nowrap px-6 py-4 text-gray-700">{{ $log->scan_time?->format('d/m/Y H:i:s') ?? '-' }}</td>
+                            <td class="px-6 py-4">
+                                <div class="flex items-center">
+                                    <div class="mr-3 flex h-8 w-8 items-center justify-center rounded-full bg-blue-100"><i class="fas fa-user text-sm text-blue-600"></i></div>
+                                    <div>
+                                        <div class="font-medium text-gray-800">{{ $log->matched_employee?->name ?? 'Tidak terpetakan' }}</div>
+                                        <div class="text-xs text-gray-500">{{ $log->matched_employee?->position ?? $log->matched_employee?->department ?? '-' }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-6 py-4 font-mono text-gray-700">{{ $log->user_id }}</td>
+                            <td class="px-6 py-4">
+                                <span class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700" title="Serial: {{ $log->machine_sn }}">
+                                    <i class="fas fa-fingerprint mr-1.5 text-blue-500"></i>{{ $log->device?->name ?? 'Mesin belum terdaftar' }}
+                                </span>
+                                <div class="mt-1 pl-1 font-mono text-xs text-gray-500">{{ $log->machine_sn }}</div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4" class="px-6 py-12 text-center"><i class="fas fa-inbox mb-3 text-4xl text-gray-300"></i><p class="text-gray-500">Tidak ada data scan untuk filter ini.</p></td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($logs->hasPages())
+            <div class="border-t border-gray-200 px-6 py-4">{{ $logs->links() }}</div>
+        @endif
     </div>
-
-    <div>{{ $logs->links() }}</div>
 </div>
 @endsection
