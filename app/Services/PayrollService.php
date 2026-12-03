@@ -277,31 +277,38 @@ class PayrollService
     public function calculateThr(Employee $employee, int $year): array
     {
         $baseSalary = (float) $employee->salary;
-        $longServiceMonths = (int) config('payroll.thr.long_service_months', 60);
 
         if (! $employee->join_date) {
             return ['thr' => 0, 'tenure_months' => 0, 'long_service' => false];
         }
 
-        $reference = Carbon::create($year, 12, 31);
-        $tenureMonths = max(0, (int) $employee->join_date->startOfDay()->diffInMonths($reference));
-        $longService = $tenureMonths >= $longServiceMonths;
+        $reference = Carbon::create($year, 12, 31)->startOfDay();
+        if ($employee->join_date->gt($reference)) {
+            return ['thr' => 0, 'tenure_months' => 0, 'long_service' => false, 'rule' => $employee->thr_rule ?? 'new'];
+        }
+        $joinDate = $employee->join_date->copy()->startOfDay();
+        $tenureMonths = $joinDate->greaterThan($reference) ? 0 : max(0, (int) $joinDate->diffInMonths($reference));
+        $tenureMonths = max($tenureMonths, 1);
+        $fullYears = intdiv($tenureMonths, 12);
+        $isMandorAdmin = $employee->isMandorOrAdmin();
+        $legacyRule = $isMandorAdmin && ($employee->thr_rule ?? 'new') === 'old';
 
-        if ($longService) {
-            $thr = round($baseSalary * (float) config('payroll.thr.long_service_rate', 1.0), 2);
+        if ($tenureMonths < 12) {
+            $thr = round($baseSalary * ($tenureMonths / 12), 2);
+        } elseif ($isMandorAdmin && ! $legacyRule) {
+            $thr = $baseSalary;
+        } elseif (! $isMandorAdmin) {
+            $thr = $baseSalary;
         } else {
-            $start = $employee->join_date->copy()->startOfMonth()->greaterThan(Carbon::create($year, 1, 1))
-                ? $employee->join_date->copy()->startOfMonth()
-                : Carbon::create($year, 1, 1);
-            $monthsThisYear = max(1, (int) $start->diffInMonths($reference->copy()->startOfMonth()) + 1);
-            $ratio = min(1.0, $monthsThisYear / 12);
-            $thr = round($baseSalary * $ratio, 2);
+            $thr = $baseSalary * (1 + max(0, $fullYears - 5) / 12);
+            $thr = round($thr, 2);
         }
 
         return [
             'thr' => $thr,
             'tenure_months' => $tenureMonths,
-            'long_service' => $longService,
+            'long_service' => $fullYears >= 5,
+            'rule' => $legacyRule ? 'old' : 'new',
         ];
     }
 

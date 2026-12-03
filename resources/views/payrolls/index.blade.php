@@ -86,9 +86,9 @@
                     @endphp
                     <tr class="hover:bg-blue-50/50 transition">
                         <td class="px-3 py-3 font-medium text-gray-900">
-                            <div>{{ $emp->name }}</div>
+                            <div>{{ $emp?->name ?? '-' }}</div>
                             <div class="text-[10px] text-gray-500">
-                                {{ $emp->position ?? $emp->department ?? 'Karyawan' }}
+                                {{ $emp?->position ?? $emp?->department ?? 'Karyawan' }}
                                 @if($isMandorAdmin)
                                     <span class="ml-1 text-[9px] px-1.5 py-0.2 rounded bg-purple-100 text-purple-700 font-semibold">Mandor/Admin</span>
                                 @endif
@@ -97,12 +97,12 @@
 
                         <!-- Jabatan -->
                         <td class="px-3 py-3 text-gray-700">
-                            {{ $emp->jabatan?->name ?? $emp->position ?? '-' }}
+                            {{ $emp?->jabatan?->name ?? $emp?->position ?? '-' }}
                         </td>
 
                         <!-- Lokasi -->
                         <td class="px-3 py-3 text-gray-700">
-                            {{ $emp->lokasi?->name ?? $emp->location ?? '-' }}
+                            {{ $emp?->lokasi?->name ?? $emp?->location ?? '-' }}
                         </td>
 
                         <!-- Total Izin -->
@@ -176,8 +176,8 @@
                         </td>
 
                         <!-- No. Rekening (jika ada) -->
-                        <td class="px-3 py-3 text-center font-mono {{ $emp->account_number ? 'text-gray-700' : 'text-gray-400' }}">
-                            {{ $emp->account_number ?: '-' }}
+                        <td class="px-3 py-3 text-center font-mono {{ $emp?->account_number ? 'text-gray-700' : 'text-gray-400' }}">
+                            {{ $emp?->account_number ?: '-' }}
                         </td>
 
                         <!-- Metode Pembayaran (tanpa rekening -> TUNAI) -->
@@ -207,6 +207,9 @@
                                         <i class="fas fa-check"></i>
                                     </button>
                                 </form>
+                            @endif
+                            @if($canSee && filled($emp?->phone))
+                                <a href="{{ route('payrolls.send-slip', $payroll) }}" class="inline-flex items-center px-2.5 py-1 bg-green-50 hover:bg-green-100 text-green-700 rounded text-xs font-semibold" title="Buka WhatsApp dengan pesan slip gaji"><i class="fab fa-whatsapp mr-1"></i> WhatsApp</a>
                             @endif
                         </td>
                     </tr>

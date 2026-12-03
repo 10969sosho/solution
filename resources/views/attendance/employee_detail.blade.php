@@ -14,8 +14,8 @@
         <!-- Filter Karyawan & Periode -->
         <form method="GET" action="{{ route('attendance.employee-detail') }}" class="flex flex-wrap items-center gap-2">
             <input type="search" name="search" value="{{ $search }}" placeholder="Cari nama" class="rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500">
-            <select name="employee_id" class="rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500 min-w-[200px]" onchange="this.form.submit()">
-                @foreach($employees as $emp)
+            <select name="employee_id" class="rounded-lg border-gray-300 text-sm focus:ring-blue-500 focus:border-blue-500 min-w-[200px]" data-searchable="true">
+                @foreach($employeeOptions as $emp)
                     <option value="{{ $emp->id }}" {{ ($selectedEmployee?->id == $emp->id) ? 'selected' : '' }}>
                         {{ $emp->name }} ({{ $emp->employee_id }})
                     </option>

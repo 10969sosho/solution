@@ -243,10 +243,9 @@ class LoanController extends Controller
             $bonMonth = $loans->filter(fn ($loan) => $loan->loan_date->year === $year && $loan->loan_date->month === $month)
                 ->sum('principal');
 
-            $bayarMonth = Payroll::where('employee_id', $employee->id)
-                ->where('period_year', $year)
-                ->where('period_month', $month)
-                ->sum('pinjaman_deduction');
+            $bayarMonth = $loans->flatMap(fn ($loan) => $loan->payments)
+                ->filter(fn ($payment) => $payment->payment_date->year === $year && $payment->payment_date->month === $month)
+                ->sum('amount');
 
             $sisaBefore = max(0, $sisaBefore);
             $sisaAkhir = max(0, $sisaBefore + $bonMonth - $bayarMonth);

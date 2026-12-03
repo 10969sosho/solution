@@ -27,31 +27,13 @@ class AttendanceDailyController extends Controller
         $start = Carbon::create($year, $month, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
-        // Ambil data status yang sudah tersimpan di database
-        $compilations = AttendanceCompilation::whereBetween('date', [
-            $start->toDateString(),
-            $end->toDateString(),
-        ])->get()->keyBy(fn ($c) => $c->date->toDateString());
-
         $days = [];
         $totalDays = $end->day;
-        $countFix = 0;
-        $countLock = 0;
-        $countDraft = 0;
 
         for ($d = 1; $d <= $totalDays; $d++) {
             $date = Carbon::create($year, $month, $d);
             $dateStr = $date->toDateString();
-            $comp = $compilations->get($dateStr);
-            $status = $comp ? $comp->status : 'draft';
-
-            if ($status === 'fix') {
-                $countFix++;
-            } elseif ($status === 'lock') {
-                $countLock++;
-            } else {
-                $countDraft++;
-            }
+            $status = 'asli';
 
             $days[] = [
                 'day' => $d,
@@ -59,38 +41,29 @@ class AttendanceDailyController extends Controller
                 'day_name' => $date->locale('id')->isoFormat('dddd'),
                 'is_weekend' => $date->isWeekend(),
                 'status' => $status,
-                'compilation' => $comp,
+                'compilation' => null,
             ];
         }
-
-        $allFixed = ($countFix === $totalDays);
 
         return view('attendance.compilation', compact(
             'days',
             'year',
             'month',
-            'totalDays',
-            'countFix',
-            'countLock',
-            'countDraft',
-            'allFixed'
+            'totalDays'
         ));
     }
 
     /**
      * MODUL 4: Absen Daily (Harian Seluruh Karyawan)
      * Data absensi seluruh karyawan dalam 1 hari dengan deteksi anomali (highlight kuning),
-     * action FIX per baris, keterangan izin, dan status tanggal (Draft/Lock/Fix).
+     * edit manual, keterangan izin, dan penanda sumber data.
      */
     public function daily(Request $request)
     {
         $dateStr = $request->input('date', now()->toDateString());
         $date = Carbon::parse($dateStr);
 
-        $compilation = AttendanceCompilation::firstOrCreate(
-            ['date' => $dateStr],
-            ['status' => 'draft']
-        );
+        $compilation = null;
 
         $filter = $request->input('filter', 'all');
         $selectedMachine = $request->input('machine', 'all');
@@ -116,8 +89,13 @@ class AttendanceDailyController extends Controller
         $permitsByEmployee = $permits->groupBy('employee_id');
 
         $logsOnDate = \App\Models\AttendanceLog::with('device.lokasi')
-            ->whereDate('scan_time', $dateStr)
-            ->get();
+            ->where(function ($q) use ($dateStr) {
+                $q->whereDate('scan_time', $dateStr)
+                    ->orWhere(function ($overnight) use ($dateStr) {
+                        $overnight->whereDate('scan_time', Carbon::parse($dateStr)->addDay()->toDateString())
+                            ->whereTime('scan_time', '<=', '07:00:00');
+                    });
+            })->get();
 
         $logsByUserId = [];
         foreach ($logsOnDate as $log) {
@@ -134,13 +112,14 @@ class AttendanceDailyController extends Controller
         // Sinkronkan atau ambil data absensi harian karyawan
         $dailyRecords = [];
         foreach ($employees as $employee) {
+            $employeeLogsById = $logsByUserId;
             $record = DailyAttendance::where('date', $dateStr)
                 ->where('employee_id', $employee->id)
                 ->first();
 
             if (! $record) {
                 $record = $this->createDailyRecord($employee, $date, $permits);
-            } elseif (! $record->is_fixed) {
+            } elseif (empty($record->edited_fields) && ! $record->is_fixed) {
                 $record = $this->syncDailyRecord($record, $employee, $date, $permits);
             }
 
@@ -151,15 +130,15 @@ class AttendanceDailyController extends Controller
             // Ambil logs untuk employee ini
             $empLogs = collect();
             foreach ($employee->getAdmsUserIds() as $uid) {
-                if (isset($logsByUserId[$uid])) {
-                    $empLogs = $empLogs->merge($logsByUserId[$uid]);
+                if (isset($employeeLogsById[$uid])) {
+                    $empLogs = $empLogs->merge($employeeLogsById[$uid]);
                 }
             }
-            if ($empLogs->isEmpty() && isset($logsByUserId[$employee->employee_id])) {
-                $empLogs = collect($logsByUserId[$employee->employee_id]);
+            if ($empLogs->isEmpty() && isset($employeeLogsById[$employee->employee_id])) {
+                $empLogs = collect($employeeLogsById[$employee->employee_id]);
             }
-            if ($empLogs->isEmpty() && isset($logsByUserId[(string) $employee->id])) {
-                $empLogs = collect($logsByUserId[(string) $employee->id]);
+            if ($empLogs->isEmpty() && isset($employeeLogsById[(string) $employee->id])) {
+                $empLogs = collect($employeeLogsById[(string) $employee->id]);
             }
             $empLogs = $empLogs->unique('id');
             $machines = $empLogs->map(function ($log) {
@@ -211,7 +190,7 @@ class AttendanceDailyController extends Controller
     }
 
     /**
-     * Action FIX per baris karyawan & update Izin / Jam / Keterangan
+     * Simpan edit manual per karyawan beserta Izin / Jam / Keterangan
      */
     public function saveRow(Request $request, DailyAttendance $daily)
     {
@@ -225,21 +204,28 @@ class AttendanceDailyController extends Controller
             'check_out' => 'nullable|date_format:H:i',
             'overtime_minutes' => 'nullable|integer|min:0',
             'anomaly_reason' => 'nullable|string|max:500',
-            'is_fixed' => 'nullable|boolean',
         ]);
 
-        $isFixed = $request->has('is_fixed') ? (bool) $request->is_fixed : true;
+        if ($daily->employee?->is_night_guard && $request->filled('check_out')) {
+            $submittedOut = Carbon::parse($daily->date->toDateString().' '.$validated['check_out']);
+            if ($submittedOut->lt(Carbon::parse($daily->date->toDateString().' 12:00'))) {
+                $submittedOut->addDay();
+            }
+            $validated['check_out'] = $submittedOut->format('H:i');
+        }
+
         $updateData = [
             'keterangan' => $validated['keterangan'] ?? $daily->keterangan,
             'tipe_nominal_izin' => $validated['tipe_nominal_izin'] ?? $daily->tipe_nominal_izin,
             'nominal_izin' => $validated['nominal_izin'] ?? $daily->nominal_izin,
-            'is_fixed' => $isFixed,
+            'is_fixed' => false,
         ];
 
         // Lacak kolom jam yang diubah manual (Kelola Jam) agar bisa ditandai di Absen Daily.
         $edited = is_array($daily->edited_fields) ? $daily->edited_fields : [];
 
-        foreach (['check_in', 'break_out', 'break_in', 'check_out'] as $field) {
+        $fields = $daily->employee?->is_night_guard ? ['check_in', 'check_out'] : ['check_in', 'break_out', 'break_in', 'check_out'];
+        foreach ($fields as $field) {
             if ($request->has($field)) {
                 $submitted = $validated[$field] ? $validated[$field].':00' : null;
                 $current = $daily->{$field};
@@ -254,6 +240,10 @@ class AttendanceDailyController extends Controller
             }
         }
 
+        if ($daily->employee?->is_night_guard && $request->filled('check_out')) {
+            $edited['check_out'] = true;
+        }
+
         $updateData['edited_fields'] = ! empty($edited) ? $edited : null;
 
         if ($request->has('overtime_minutes')) {
@@ -263,9 +253,7 @@ class AttendanceDailyController extends Controller
             $updateData['anomaly_reason'] = $validated['anomaly_reason'];
         }
 
-        if ($isFixed) {
-            $updateData['is_anomaly'] = false;
-        }
+        $updateData['is_anomaly'] = false;
 
         $daily->update($updateData);
 
@@ -277,31 +265,12 @@ class AttendanceDailyController extends Controller
     }
 
     /**
-     * Update Status Tanggal (Draft, Lock, Fix)
+     * Endpoint lama dipertahankan untuk kompatibilitas; status lama tidak diubah.
      */
     public function updateStatus(Request $request)
     {
-        $validated = $request->validate([
-            'date' => 'required|date',
-            'status' => 'required|in:draft,lock,fix',
-        ]);
-
-        $dateStr = Carbon::parse($validated['date'])->toDateString();
-
-        $compilation = AttendanceCompilation::firstOrCreate(['date' => $dateStr]);
-        $updateData = ['status' => $validated['status']];
-
-        if ($validated['status'] === 'lock') {
-            $updateData['locked_at'] = now();
-        } elseif ($validated['status'] === 'fix') {
-            $updateData['fixed_at'] = now();
-            // Tandai seluruh baris hari itu sudah fixed
-            DailyAttendance::where('date', $dateStr)->update(['is_fixed' => true, 'is_anomaly' => false]);
-        }
-
-        $compilation->update($updateData);
-
-        return back()->with('success', "Status tanggal {$validated['date']} berhasil diubah menjadi ".strtoupper($validated['status']));
+        $request->validate(['date' => 'required|date']);
+        return back()->with('success', 'Data absensi tersimpan.');
     }
 
     /**
@@ -321,8 +290,11 @@ class AttendanceDailyController extends Controller
             ->when($search, fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
             ->orderBy('name')
             ->get();
+        $employeeOptions = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
 
-        $selectedEmployee = $employeeId ? Employee::find($employeeId) : $employees->first();
+        $selectedEmployee = $employeeId ? $employeeOptions->firstWhere('id', (int) $employeeId) : $employees->first();
 
         $rows = [];
         $totalLateIn = 0;
@@ -335,12 +307,16 @@ class AttendanceDailyController extends Controller
 
             $monthlyLogs = \App\Models\AttendanceLog::with('device.lokasi')
                 ->whereIn('user_id', $selectedEmployee->getAdmsUserIds())
-                ->whereBetween('scan_time', [$start->copy()->startOfDay(), $end->copy()->endOfDay()])
+                ->whereBetween('scan_time', [$start->copy()->startOfDay(), $end->copy()->addDay()->endOfDay()])
                 ->get()
                 ->groupBy(fn ($log) => $log->scan_time->toDateString());
             for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
                 $dateStr = $date->toDateString();
                 $dayLogs = $monthlyLogs->get($dateStr, collect());
+                if ($selectedEmployee->is_night_guard) {
+                    $dayLogs = $dayLogs->merge($monthlyLogs->get($date->copy()->addDay()->toDateString(), collect())
+                        ->filter(fn ($log) => $log->scan_time->format('H:i:s') <= '07:00:00'));
+                }
                 $dayMachines = $dayLogs->map(function ($log) {
                     $dev = $log->device;
                     if ($dev) {
@@ -357,7 +333,9 @@ class AttendanceDailyController extends Controller
                     ->first();
 
                 if (! $record) {
-                    $dayData = $this->attendanceService->processDay($selectedEmployee, $date);
+                    $dayData = $selectedEmployee->is_night_guard
+                        ? $this->attendanceService->processNight($selectedEmployee, $date)
+                        : $this->attendanceService->processDay($selectedEmployee, $date);
                     $checkIn = $dayData['check_locks']['check_in'] ? $dayData['check_locks']['check_in']['scan_time']->format('H:i') : '-';
                     $breakOut = $dayData['check_locks']['break_out'] ? $dayData['check_locks']['break_out']['scan_time']->format('H:i') : '-';
                     $breakIn = $dayData['check_locks']['break_in'] ? $dayData['check_locks']['break_in']['scan_time']->format('H:i') : '-';
@@ -373,6 +351,10 @@ class AttendanceDailyController extends Controller
                     $lateIn = $record->late_check_in_minutes;
                     $lateBreakIn = $record->late_break_in_minutes;
                     $ket = ucfirst($record->keterangan);
+                }
+
+                if ($selectedEmployee->is_night_guard && $checkOut !== '-') {
+                    $checkOut .= ' (hari berikutnya)';
                 }
 
                 if (strtolower($ket) === 'libur') {
@@ -401,6 +383,7 @@ class AttendanceDailyController extends Controller
 
         return view('attendance.employee_detail', compact(
             'employees',
+            'employeeOptions',
             'selectedEmployee',
             'year',
             'month',
@@ -414,7 +397,7 @@ class AttendanceDailyController extends Controller
 
     /**
      * MODUL 6: Rekap Bulanan
-     * Menampilkan rekap seluruh karyawan dalam 1 bulan dengan syarat seluruh tanggal sudah FIX.
+     * Menampilkan rekap absensi bulanan untuk ditarik secara manual ke payroll.
      */
     public function monthlyRecap(Request $request)
     {
@@ -426,13 +409,6 @@ class AttendanceDailyController extends Controller
         $totalDays = $end->day;
 
         $permits = Permit::whereBetween('permit_date', [$start->toDateString(), $end->toDateString()])->get();
-
-        // Validasi kelengkapan status FIX
-        $fixedDatesCount = AttendanceCompilation::whereBetween('date', [$start->toDateString(), $end->toDateString()])
-            ->where('status', 'fix')
-            ->count();
-
-        $allFixed = ($fixedDatesCount === $totalDays);
 
         $employees = Employee::query()
             ->where('status', 'active')
@@ -452,7 +428,7 @@ class AttendanceDailyController extends Controller
                 $rec = DailyAttendance::where('date', $date->toDateString())->where('employee_id', $employee->id)->first();
                 if (! $rec) {
                     $this->createDailyRecord($employee, $date, $datePermits);
-                } elseif (! $rec->is_fixed) {
+                } elseif (empty($rec->edited_fields) && ! $rec->is_fixed) {
                     $this->syncDailyRecord($rec, $employee, $date, $datePermits);
                 }
             }
@@ -571,8 +547,6 @@ class AttendanceDailyController extends Controller
             'recap',
             'year',
             'month',
-            'allFixed',
-            'fixedDatesCount',
             'totalDays'
         ));
     }
@@ -602,12 +576,26 @@ class AttendanceDailyController extends Controller
 
     private function syncDailyRecord(DailyAttendance $record, Employee $employee, Carbon $date, $permits): DailyAttendance
     {
+        if ($employee->is_night_guard) {
+            $hasNightLogs = \App\Models\AttendanceLog::whereIn('user_id', $employee->getAdmsUserIds())
+                ->whereBetween('scan_time', [$date->copy()->setTime(16, 0), $date->copy()->addDay()->setTime(7, 0)])->exists();
+            if (! $hasNightLogs) return $record;
+            $data = $this->attendanceService->processNight($employee, $date);
+            $locks = $data['check_locks'];
+            $record->update([
+                'check_in' => $locks['check_in'] ? $locks['check_in']['scan_time']->format('H:i:s') : null,
+                'check_out' => $locks['check_out'] ? $locks['check_out']['scan_time']->format('H:i:s') : null,
+                'break_out' => null, 'break_in' => null,
+                'late_check_in_minutes' => $data['late_minutes'], 'late_break_in_minutes' => 0,
+                'overtime_minutes' => 0, 'is_anomaly' => false, 'anomaly_reason' => null,
+                'keterangan' => $data['present'] ? 'hadir' : ($date->isWeekend() ? 'libur' : 'alpha'),
+            ]);
+            return $record;
+        }
         $hasLogs = \App\Models\AttendanceLog::whereIn('user_id', $employee->getAdmsUserIds())
-            ->whereBetween('scan_time', [
-                $date->copy()->startOfDay(),
-                $date->copy()->endOfDay(),
-            ])
-            ->exists();
+            ->whereBetween('scan_time', $employee->is_night_guard
+                ? [$date->copy()->setTime(16, 0), $date->copy()->addDay()->setTime(7, 0)]
+                : [$date->copy()->startOfDay(), $date->copy()->endOfDay()])->exists();
 
         if (! $hasLogs) {
             return $record;
@@ -661,7 +649,15 @@ class AttendanceDailyController extends Controller
             return $existing;
         }
 
-        $dayData = $this->attendanceService->processDay($employee, $date);
+        $dayData = $employee->is_night_guard
+            ? $this->attendanceService->processNight($employee, $date)
+            : $this->attendanceService->processDay($employee, $date);
+        return $this->createDailyRecordFromData($employee, $date, $permits, $dayData);
+    }
+
+    private function createDailyRecordFromData(Employee $employee, Carbon $date, $permits, array $dayData): DailyAttendance
+    {
+        $dateStr = $date->toDateString();
         $employeePermits = $permits->where('employee_id', $employee->id);
         $summary = Permit::summaryFor($employeePermits);
         $checkLocks = $dayData['check_locks'];
@@ -670,11 +666,11 @@ class AttendanceDailyController extends Controller
             'date' => $dateStr,
             'employee_id' => $employee->id,
             'check_in' => $checkLocks['check_in'] ? $checkLocks['check_in']['scan_time']->format('H:i:s') : null,
-            'break_out' => $checkLocks['break_out'] ? $checkLocks['break_out']['scan_time']->format('H:i:s') : null,
-            'break_in' => $checkLocks['break_in'] ? $checkLocks['break_in']['scan_time']->format('H:i:s') : null,
+            'break_out' => $employee->is_night_guard ? null : ($checkLocks['break_out'] ? $checkLocks['break_out']['scan_time']->format('H:i:s') : null),
+            'break_in' => $employee->is_night_guard ? null : ($checkLocks['break_in'] ? $checkLocks['break_in']['scan_time']->format('H:i:s') : null),
             'check_out' => $checkLocks['check_out'] ? $checkLocks['check_out']['scan_time']->format('H:i:s') : null,
             'late_check_in_minutes' => $dayData['late_minutes'],
-            'late_break_in_minutes' => $dayData['late_break_in_minutes'],
+            'late_break_in_minutes' => $employee->is_night_guard ? 0 : $dayData['late_break_in_minutes'],
             'overtime_minutes' => $dayData['overtime_minutes'],
             'is_anomaly' => $dayData['is_anomaly'],
             'anomaly_reason' => $dayData['anomaly_reason'],
@@ -686,4 +682,5 @@ class AttendanceDailyController extends Controller
             'is_fixed' => false,
         ]);
     }
+
 }

@@ -4,6 +4,16 @@ Semua perubahan signifikan pada ADMS HRIS dicatat di sini.
 
 ## [Unreleased]
 
+### 2026-12-03 — Revisi Payroll & Absensi A–D
+
+- Absensi Jaga Malam memakai jadwal 17:00–07:00 keesokan hari.
+- Status tanggal Draft/Lock/Fix dihapus dari alur; Absen Daily menandai data Asli/Pernah Diedit dan tarik payroll tetap manual.
+- Ditambahkan laporan absen tidak lengkap, pencarian nama pada filter karyawan, serta laporan hari libur berbasis rentang tanggal.
+- Slip gaji karyawan Gudang/Kandang menggunakan kertas F4 dengan kolom tanda tangan; tersedia tautan WhatsApp per karyawan.
+- Ditambahkan aturan THR per kelompok jabatan dan pilihan aturan Lama/Baru Admin/Mandor.
+- Data fingerprint mesin tidak dihapus atau diubah oleh revisi ini.
+- Verifikasi: 95 test lulus.
+
 ### 2026-08-18 — Fase 4–5: Manajemen Izin & Pinjaman/Kasbon
 
 **Ditambahkan:**

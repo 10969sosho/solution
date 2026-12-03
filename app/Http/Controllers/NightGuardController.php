@@ -14,7 +14,7 @@ class NightGuardController extends Controller
 
     /**
      * Menu Jaga Malam - tampilan & alur seperti Absen Daily.
-     * Menampilkan seluruh petugas jaga malam (17:00 - 06:00) pada satu tanggal.
+     * Menampilkan seluruh petugas jaga malam (17:00 - 07:00 hari berikutnya) pada satu tanggal.
      */
     public function index(Request $request)
     {

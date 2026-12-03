@@ -6,6 +6,7 @@
 
 @section('content')
 <div class="space-y-6">
+    @if(session('success'))<div class="rounded-lg bg-green-50 p-3 text-sm text-green-700">{{ session('success') }}</div>@endif
     <!-- Filter -->
     <div class="bg-white rounded-xl shadow-sm p-6">
         <form method="GET" action="{{ route('payrolls.thr') }}" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -32,7 +33,7 @@
                 THR - {{ $year }}
             </h3>
             <p class="text-sm text-gray-500 mt-1">
-                Masa kerja &ge; 5 tahun: THR penuh (1x gaji pokok). Masa kerja &lt; 5 tahun: proporsional.
+                Admin/Mandor mengikuti aturan Baru secara default; pilihan Lama menambah 1/12 gaji per tahun setelah tahun ke-5. Gudang/Kandang: proporsional di bawah 1 tahun, lalu 1x gaji.
             </p>
         </div>
         <div class="overflow-x-auto">
@@ -45,6 +46,7 @@
                         <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Masa Kerja</th>
                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Gaji Pokok</th>
                         <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">THR</th>
+                        <th class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">Aturan</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200">
@@ -65,10 +67,19 @@
                         </td>
                         <td class="px-6 py-4 text-right text-sm text-gray-700">Rp {{ number_format($row['salary'], 0, ',', '.') }}</td>
                         <td class="px-6 py-4 text-right text-sm font-bold text-purple-700">Rp {{ number_format($row['thr'], 0, ',', '.') }}</td>
+                        <td class="px-6 py-4 text-center">
+                            @if($row['is_mandor_admin'] && auth()->user()?->isSuperAdmin())
+                                <form method="POST" action="{{ route('payrolls.thr.rule', ['employee' => $row['employee_id'], 'year' => $year]) }}" class="flex items-center gap-2">
+                                    @csrf
+                                    <select name="thr_rule" class="rounded border-gray-300 text-xs"><option value="new" @selected($row['rule'] === 'new')>Baru</option><option value="old" @selected($row['rule'] === 'old')>Lama</option></select>
+                                    <input type="hidden" name="year" value="{{ $year }}"><button class="text-blue-600 text-xs">Simpan</button>
+                                </form>
+                            @else <span class="text-xs text-gray-500">{{ $row['rule'] === 'old' ? 'Lama' : 'Baru' }}</span> @endif
+                        </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-12 text-center">
+                        <td colspan="7" class="px-6 py-12 text-center">
                             <p class="text-gray-500">Tidak ada karyawan aktif</p>
                         </td>
                     </tr>

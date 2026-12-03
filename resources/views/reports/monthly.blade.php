@@ -47,7 +47,7 @@
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Karyawan</label>
-                <select name="employee_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                <select name="employee_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" data-searchable="true">
                     <option value="">-- Pilih Karyawan --</option>
                     @foreach($employees as $emp)
                     <option value="{{ $emp->employee_id }}" {{ $selectedEmployee && $selectedEmployee->employee_id == $emp->employee_id ? 'selected' : '' }}>

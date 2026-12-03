@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\Payroll;
 use App\Services\PayrollService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
 
 class PayrollController extends Controller
 {
@@ -45,6 +46,23 @@ class PayrollController extends Controller
         return view('payrolls.show', compact('payroll', 'sisaPinjaman'));
     }
 
+    public function sendSlip(Payroll $payroll)
+    {
+        $employee = $payroll->employee;
+        abort_unless($employee && filled($employee->phone), 422, 'Nomor telepon karyawan belum tersedia.');
+        $url = URL::temporarySignedRoute('public.payrolls.slip', now()->addDays(7), ['payroll' => $payroll]);
+        $message = "Slip gaji {$payroll->period_month}/{$payroll->period_year} dapat dilihat di: {$url}";
+        $phone = preg_replace('/\\D+/', '', $employee->phone);
+        return redirect()->away('https://wa.me/'.$phone.'?text='.rawurlencode($message));
+    }
+
+    public function publicSlip(Payroll $payroll)
+    {
+        abort_unless($payroll->employee, 404);
+        $payroll->load(['employee.golongan', 'employee.jabatan', 'employee.lokasi']);
+        return view('payrolls.public-slip', compact('payroll'));
+    }
+
     public function generate(Request $request)
     {
         $year = (int) $request->input('year', now()->year);
@@ -82,7 +100,7 @@ class PayrollController extends Controller
             $thr = $this->payrollService->calculateThr($employee, $year);
 
             return [
-                'employee_id' => $employee->employee_id,
+                'employee_id' => $employee->id,
                 'name' => $employee->name,
                 'position' => $employee->position,
                 'join_date' => $employee->join_date?->format('d M Y'),
@@ -90,9 +108,20 @@ class PayrollController extends Controller
                 'long_service' => $thr['long_service'],
                 'salary' => (float) $employee->salary,
                 'thr' => $thr['thr'],
+                'rule' => $thr['rule'] ?? 'new',
+                'is_mandor_admin' => $employee->isMandorOrAdmin(),
             ];
         })->sortByDesc('thr');
 
         return view('payrolls.thr', compact('rows', 'year'));
+    }
+
+    public function updateThrRule(Request $request, Employee $employee)
+    {
+        abort_unless(auth()->user()->isSuperAdmin(), 403);
+        abort_unless($employee->isMandorOrAdmin(), 404);
+        $validated = $request->validate(['thr_rule' => 'required|in:old,new']);
+        $employee->update(['thr_rule' => $validated['thr_rule']]);
+        return redirect()->route('payrolls.thr', ['year' => $request->input('year', now()->year)])->with('success', 'Aturan THR karyawan diperbarui.');
     }
 }

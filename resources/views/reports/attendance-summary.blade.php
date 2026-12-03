@@ -45,12 +45,13 @@
             </div>
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Karyawan</label>
-                <select name="employee_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                <select name="employee_id" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" data-searchable="true">
                     <option value="">-- Semua --</option>
-                    @foreach($employees as $emp)
+                    @foreach($employeeOptions as $emp)
                     <option value="{{ $emp->id }}" {{ $employeeId == $emp->id ? 'selected' : '' }}>{{ $emp->name }}</option>
                     @endforeach
                 </select>
+                <input type="search" name="search" value="{{ request('search') }}" placeholder="Ketik nama karyawan" class="mt-2 w-full rounded-lg border-gray-300 text-sm">
             </div>
             <div class="flex items-end">
                 <button type="submit" class="w-full px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">

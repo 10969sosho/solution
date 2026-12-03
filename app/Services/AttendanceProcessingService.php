@@ -30,13 +30,13 @@ class AttendanceProcessingService
      */
     public function processDay(Employee $employee, Carbon $date): array
     {
+        if ($employee->is_night_guard) {
+            return $this->processNight($employee, $date);
+        }
         $userIds = $employee->getAdmsUserIds();
 
         $logs = AttendanceLog::whereIn('user_id', $userIds)
-            ->whereBetween('scan_time', [
-                $date->copy()->startOfDay(),
-                $date->copy()->endOfDay(),
-            ])
+            ->whereBetween('scan_time', [$date->copy()->startOfDay(), $date->copy()->endOfDay()])
             ->orderBy('scan_time')
             ->get();
 
@@ -88,6 +88,25 @@ class AttendanceProcessingService
         $result['is_anomaly'] = $isAnomaly;
         $result['anomaly_reason'] = $anomalyReason;
 
+        if ($schedule['source'] === 'jaga_malam') {
+            $result['check_locks'] = $checkLocks;
+            $result['is_anomaly'] = $isAnomaly;
+            $result['anomaly_reason'] = $anomalyReason;
+            $result['present'] = (bool) $checkLocks['check_in'];
+            if ($checkLocks['check_in']) {
+                $result['late_minutes'] = $checkLocks['check_in']['scan_time']->gt($checkInTime)
+                    ? (int) $checkInTime->diffInMinutes($checkLocks['check_in']['scan_time']) : 0;
+            }
+            if ($checkLocks['check_out']) {
+                $result['early_leave_minutes'] = $checkLocks['check_out']['scan_time']->lt($checkOutTime)
+                    ? (int) $checkLocks['check_out']['scan_time']->diffInMinutes($checkOutTime) : 0;
+            }
+            if ($checkLocks['check_in'] && $checkLocks['check_out']) {
+                $result['total_work_minutes'] = (int) $checkLocks['check_in']['scan_time']->diffInMinutes($checkLocks['check_out']['scan_time']);
+            }
+            return $result;
+        }
+
         if ($checkLocks['check_in']) {
             $expectedCheckIn = $checkInTime->copy()->addMinutes($tolerance);
             if ($checkLocks['check_in']['scan_time']->gt($expectedCheckIn)) {
@@ -119,8 +138,9 @@ class AttendanceProcessingService
         return $result;
     }
 
+
     /**
-     * Proses absensi jaga malam (17:00 - 06:00 keesokan harinya).
+     * Proses absensi jaga malam (17:00 - 07:00 keesokan harinya).
      */
     public function processNight(Employee $employee, Carbon $date): array
     {
@@ -129,8 +149,8 @@ class AttendanceProcessingService
             'present' => false,
             'schedule' => [
                 'check_in_time' => '17:00:00',
-                'check_out_time' => '06:00:00',
-                'late_tolerance_minutes' => 15,
+                'check_out_time' => '07:00:00',
+                'late_tolerance_minutes' => 0,
                 'source' => 'jaga_malam',
             ],
             'check_locks' => [
@@ -160,18 +180,19 @@ class AttendanceProcessingService
 
         $result['check_locks']['check_in'] = $this->mapLog($logs->first());
 
-        if ($logs->count() > 1) {
-            $result['check_locks']['check_out'] = $this->mapLog($logs->last());
+        $outLogs = $logs->filter(fn ($log) => $log->scan_time->gte($date->copy()->addDay()->startOfDay()));
+        if ($outLogs->isNotEmpty()) {
+            $result['check_locks']['check_out'] = $this->mapLog($outLogs->last());
         }
 
-        $result['present'] = collect($result['check_locks'])->filter()->isNotEmpty();
+        $result['present'] = (bool) $result['check_locks']['check_in'];
 
         if (! $result['present']) {
             return $result;
         }
 
-        $expectedIn = $date->copy()->setTime(17, 15);
-        $expectedOut = $date->copy()->addDay()->setTime(6, 0);
+        $expectedIn = $date->copy()->setTime(17, 0);
+        $expectedOut = $date->copy()->addDay()->setTime(7, 0);
 
         if ($result['check_locks']['check_in']) {
             $scanIn = $result['check_locks']['check_in']['scan_time'];
@@ -252,6 +273,16 @@ class AttendanceProcessingService
      */
     public function resolveSchedule(Employee $employee, Carbon $date): array
     {
+        if ($employee->is_night_guard) {
+            return [
+                'check_in_time' => '17:00:00',
+                'check_out_time' => '07:00:00',
+                'break_out_time' => '00:00:00',
+                'break_in_time' => '00:00:00',
+                'late_tolerance_minutes' => 0,
+                'source' => 'jaga_malam',
+            ];
+        }
         $default = WorkSetting::getActiveForGolongan($employee->golongan_id, $date);
 
         $schedule = $employee->activeSchedule()
@@ -358,12 +389,30 @@ class AttendanceProcessingService
         Carbon $minBreakIn,
         Carbon $breakOutTime
     ): array {
+        if (($schedule['source'] ?? null) === 'jaga_malam') {
+            $checkLocks = ['check_in' => null, 'break_out' => null, 'break_in' => null, 'check_out' => null];
+            $in = $logs->filter(fn ($log) => $log->scan_time->betweenIncluded($date->copy()->setTime(16, 0), $date->copy()->setTime(23, 59, 59)));
+            $out = $logs->filter(fn ($log) => $log->scan_time->betweenIncluded($date->copy()->addDay()->startOfDay(), $date->copy()->addDay()->setTime(7, 0)));
+            if ($in->isNotEmpty()) $checkLocks['check_in'] = $this->mapLog($in->first());
+            if ($out->isNotEmpty()) $checkLocks['check_out'] = $this->mapLog($out->last());
+            return [$checkLocks, [], ! $checkLocks['check_in'] || ! $checkLocks['check_out'], ! $checkLocks['check_in'] || ! $checkLocks['check_out'] ? 'Checklock jaga malam tidak lengkap' : null];
+        }
         $ranges = config('payroll_rules.checklock_ranges', [
             'masuk' => ['start' => '06:00:00', 'end' => '09:00:00'],
             'istirahat' => ['start' => '11:00:00', 'end' => '12:29:59'],
             'masuk_istirahat' => ['start' => '12:30:00', 'end' => '13:30:00'],
             'pulang' => ['start' => '15:30:00', 'end' => '20:00:00'],
         ]);
+
+        if ($schedule['source'] === 'jaga_malam') {
+            $checkLocks = ['check_in' => null, 'break_out' => null, 'break_in' => null, 'check_out' => null];
+            $in = $logs->filter(fn ($log) => $log->scan_time->betweenIncluded($date->copy()->setTime(16, 0), $date->copy()->setTime(23, 59, 59)));
+            $out = $logs->filter(fn ($log) => $log->scan_time->betweenIncluded($date->copy()->addDay()->startOfDay(), $date->copy()->addDay()->setTime(7, 0)));
+            if ($in->isNotEmpty()) $checkLocks['check_in'] = $this->mapLog($in->first());
+            if ($out->isNotEmpty()) $checkLocks['check_out'] = $this->mapLog($out->last());
+            $missing = ! $checkLocks['check_in'] || ! $checkLocks['check_out'];
+            return [$checkLocks, [], $missing, $missing ? 'Checklock jaga malam tidak lengkap' : null];
+        }
 
         if ($schedule['source'] === 'employee_schedule') {
             [$checkLocks, $ignored] = $this->classifyCheckLocks($logs, $minBreakIn, $breakOutTime);

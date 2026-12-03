@@ -41,8 +41,10 @@ Setiap hari diproses menjadi 4 check-lock:
 - Scan yang tidak masuk slot mana pun dicatat sebagai `ignored_scans`.
 
 ### 2.4 Integritas Data Absensi
-- Laporan absensi dihasilkan **otomatis** oleh sistem dari log mentah mesin.
-- Tidak ada fitur edit/hapus laporan absensi untuk Staff/Admin.
+- Laporan absensi harian dihasilkan dari log mentah mesin dan menampilkan sumber data **Asli** atau **Pernah Diedit**.
+- Perubahan manual pada jam check-lock tercatat di `edited_fields` dan tidak tertimpa sinkronisasi otomatis berikutnya.
+- Tidak ada status tanggal Draft/Lock/Fix; user menarik rekap ke payroll secara manual setelah memeriksa data.
+- Petugas Jaga Malam masuk pukul 17:00 dan pulang pukul 07:00 pada hari berikutnya.
 
 ## 3. Pelaporan Absensi
 
@@ -55,6 +57,13 @@ Setiap hari diproses menjadi 4 check-lock:
 ### 3.3 Laporan Ringkasan (Global/Bulanan)
 - Akumulasi: Total Hari Hadir, Total Jam Kerja, Total Jam Terlambat, Hari Telat, Pulang Cepat.
 - Dapat difilter per lokasi / jabatan.
+
+### 3.4 Laporan Absen Tidak Lengkap
+- Laporan menampilkan tanggal dan karyawan yang memiliki satu atau lebih check-lock kosong.
+- Filter meliputi tanggal, nama karyawan, jabatan, dan lokasi.
+
+### 3.5 Laporan Hari Libur
+- Rekap hari libur menggunakan rentang tanggal Dari/Sampai dan filter nama, jabatan, serta lokasi.
 
 ## 4. Manajemen Perizinan (Menu Izin)
 
@@ -84,9 +93,11 @@ Setiap hari diproses menjadi 4 check-lock:
 - Nominal menyesuaikan **tier gaji**: Tier A Rp 300.000, Tier B Rp 200.000, Tier C Rp 100.000, selain itu Rp 150.000.
 
 ### 6.3 Tunjangan Hari Raya (THR)
-- **Masa kerja ≥ 5 tahun (60 bulan)**: THR penuh = 1× gaji pokok.
-- **Masa kerja < 5 tahun**: THR proporsional = (bulan kerja pada tahun berjalan / 12) × gaji pokok (maksimal 1× gaji pokok).
+- Admin/Mandor memakai Aturan Baru secara default: masa kerja di bawah 1 tahun proporsional; 1 tahun ke atas = 1× gaji pokok.
+- Admin/Mandor yang ditandai Aturan Lama: di bawah 1 tahun proporsional; tahun 1–5 = 1× gaji pokok; mulai tahun ke-6 bertambah 1/12 gaji pokok per tahun.
+- Gudang/Kandang: di bawah 1 tahun proporsional; masa kerja 1–5 tahun = 1× gaji pokok.
 - `join_date` karyawan menjadi dasar penghitungan masa kerja.
+- Pengiriman slip melalui WhatsApp membuka pesan per karyawan dengan tautan slip privat yang berlaku terbatas; pengiriman otomatis massal belum menjadi aturan.
 
 ## 7. Hak Akses (User Roles)
 

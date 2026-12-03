@@ -19,6 +19,7 @@
 
     @php
         $emp = $payroll->employee;
+        $needsSignatureSlip = $emp && ! $emp->isMandorOrAdmin();
         $paymentMethod = $emp ? $emp->effectivePaymentMethod() : strtolower((string) $payroll->payment_method);
         $hasBank = (bool) ($emp?->account_number);
     @endphp
@@ -28,7 +29,7 @@
         <!-- Kop Surat -->
         <div class="border-b-2 border-gray-800 pb-4 mb-6 flex items-center justify-between">
             <div>
-                <h1 class="text-2xl font-black tracking-wide text-gray-900 uppercase">SLIP GAJI KARYAWAN</h1>
+                <h1 class="text-2xl font-black tracking-wide text-gray-900 uppercase">SLIP GAJI</h1>
                 <p class="text-sm font-semibold text-gray-600">
                     Periode: {{ \Carbon\Carbon::create($payroll->period_year, $payroll->period_month, 1)->locale('id')->isoFormat('MMMM Y') }}
                 </p>
@@ -179,3 +180,11 @@
     </div>
 </div>
 @endsection
+
+@push('styles')
+<style>
+@media print {
+    @page { size: {{ $needsSignatureSlip ? 'F4' : 'A4' }} portrait; margin: 12mm; }
+}
+</style>
+@endpush

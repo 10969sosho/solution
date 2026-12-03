@@ -22,6 +22,7 @@ use App\Http\Controllers\DeviceController;
 use Illuminate\Support\Facades\Route;
 
 // Public: login
+Route::get('/payrolls/{payroll}/slip-public', [PayrollController::class, 'publicSlip'])->name('public.payrolls.slip')->middleware('signed');
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
@@ -88,6 +89,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/reports/summary', [ReportController::class, 'summary'])->name('reports.summary');
     Route::get('/reports/attendance-detail', [ReportController::class, 'attendanceDetail'])->name('reports.attendanceDetail');
     Route::get('/reports/attendance-summary', [ReportController::class, 'attendanceSummary'])->name('reports.attendanceSummary');
+    Route::get('/reports/attendance-incomplete', [ReportController::class, 'incompleteAttendance'])->name('reports.attendanceIncomplete');
     Route::get('/reports/yearly', [ReportController::class, 'yearly'])->name('reports.yearly');
 
     // Master data
@@ -109,7 +111,9 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/payrolls', [PayrollController::class, 'index'])->name('payrolls.index');
         Route::post('/payrolls/generate', [PayrollController::class, 'generate'])->name('payrolls.generate');
         Route::get('/payrolls/thr', [PayrollController::class, 'thr'])->name('payrolls.thr');
+        Route::post('/payrolls/thr/{employee}/rule', [PayrollController::class, 'updateThrRule'])->name('payrolls.thr.rule');
         Route::get('/payrolls/{payroll}', [PayrollController::class, 'show'])->name('payrolls.show');
+        Route::get('/payrolls/{payroll}/send-slip', [PayrollController::class, 'sendSlip'])->name('payrolls.send-slip');
         Route::post('/payrolls/{payroll}/paid', [PayrollController::class, 'markPaid'])->name('payrolls.paid');
     });
 });

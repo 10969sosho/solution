@@ -78,21 +78,20 @@ class BriefingRequirementsTest extends TestCase
         $response->assertOk();
         $response->assertSee('Budi Santoso');
 
-        // Status FIX is allowed without fixing every row individually.
+        // Legacy status endpoint remains inert; daily status is no longer managed.
         $statusResponse = $this->post(route('attendance.daily.status'), [
             'date' => '2026-08-10',
             'status' => 'fix',
         ]);
         $statusResponse->assertRedirect();
         $compilation->refresh();
-        $this->assertSame('fix', $compilation->status);
+        $this->assertSame('draft', $compilation->status);
 
         // Save row with HRD Izin with potong_gaji (ignoring late minutes fine)
         $saveRowResponse = $this->post(route('attendance.daily.save', ['daily' => $daily->id]), [
             'keterangan' => 'izin',
             'tipe_nominal_izin' => 'potong_gaji',
             'nominal_izin' => 25000,
-            'is_fixed' => 1,
         ]);
         $saveRowResponse->assertRedirect();
 
@@ -101,16 +100,16 @@ class BriefingRequirementsTest extends TestCase
         $this->assertSame('potong_gaji', $daily->tipe_nominal_izin);
         $this->assertSame(25000.0, (float) $daily->nominal_izin);
         $this->assertFalse((bool) $daily->is_anomaly);
-        $this->assertTrue((bool) $daily->is_fixed);
+        $this->assertFalse((bool) $daily->is_fixed);
         $this->assertTrue($daily->isLateIgnored());
 
-        $this->assertTrue($compilation->fresh()->status === 'fix');
+        $this->assertSame('draft', $compilation->fresh()->status);
     }
 
     /**
      * Module 5: Calendar compilation workflow and recap lock
      */
-    public function test_monthly_recap_requires_all_compilations_fix(): void
+    public function test_monthly_recap_can_be_pulled_without_fix_status(): void
     {
         $this->loginAsSuperAdmin();
 
@@ -128,16 +127,16 @@ class BriefingRequirementsTest extends TestCase
             'status' => 'draft',
         ]);
 
-        // Monthly recap should warn that not all compilations are FIX
+        // Monthly recap is available without date-level FIX statuses.
         $response = $this->get(route('attendance.monthly-recap', ['year' => 2026, 'month' => 8]));
         $response->assertOk();
-        $response->assertSee('Semua tanggal harus berstatus FIX');
+        $response->assertSee('Tarik ke Penggajian dari Rekap Absensi');
     }
 
     /**
      * Module 7: Yearly report for Semester 1 & Semester 2
      */
-    public function test_yearly_leave_report_semester_display(): void
+    public function test_yearly_leave_report_range_filters(): void
     {
         $this->loginAsSuperAdmin();
 
@@ -150,10 +149,9 @@ class BriefingRequirementsTest extends TestCase
             'leave_quota' => 2,
         ]);
 
-        $response = $this->get(route('reports.yearly', ['year' => 2026]));
+        $response = $this->get(route('reports.yearly', ['start_date' => '2026-01-01', 'end_date' => '2026-12-31']));
         $response->assertOk();
-        $response->assertSee('Semester 1');
-        $response->assertSee('Semester 2');
+        $response->assertSee('Total Hari Libur');
         $response->assertSee('Joko Widodo');
     }
 

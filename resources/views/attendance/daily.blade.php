@@ -31,7 +31,7 @@
             <h1 class="text-2xl font-bold text-gray-800 mt-1">
                 Absen Daily: {{ \Carbon\Carbon::parse($dateStr)->locale('id')->isoFormat('dddd, D MMMM Y') }}
             </h1>
-            <p class="text-xs text-gray-500">Urutan Checklock: Masuk (06:00-09:00) &rarr; Istirahat (11:00-12:29) &rarr; Masuk Istirahat (12:30-13:30) &rarr; Pulang (15:30-20:00)</p>
+            <p class="text-xs text-gray-500">Jaga Malam: masuk 17:00 dan pulang 07:00 hari berikutnya. Jadwal lain mengikuti aturan checklock sesuai jabatan.</p>
         </div>
 
         <!-- Filter Tanggal & Status Saat Ini -->
@@ -67,22 +67,6 @@
                 @endif
             </form>
 
-            <div class="border-l border-gray-300 pl-3">
-                <span class="text-xs font-semibold text-gray-500 uppercase block">Status Tanggal:</span>
-                @if($compilation->status === 'fix')
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-800 border border-green-300">
-                        <i class="fas fa-check-double mr-1"></i> FIX
-                    </span>
-                @elseif($compilation->status === 'lock')
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                        <i class="fas fa-lock mr-1"></i> LOCK
-                    </span>
-                @else
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-800 border border-gray-300">
-                        <i class="fas fa-edit mr-1"></i> DRAFT
-                    </span>
-                @endif
-            </div>
         </div>
     </div>
 
@@ -127,6 +111,7 @@
                         $isBolongAttendance = $att && $att->check_in && $att->check_out
                             && (! $att->break_out || ! $att->break_in);
                         $editedFields = is_array($att?->edited_fields) ? $att->edited_fields : [];
+                        $wasEdited = !empty($editedFields);
                     @endphp
                     <tr class="transition {{ ($isEmptyAttendance || $isBolongAttendance) ? 'bg-red-100 hover:bg-red-200/80' : ($isAnomaly ? 'bg-yellow-100 hover:bg-yellow-200/80' : 'hover:bg-blue-50/50') }}">
                         <td class="px-4 py-3 text-gray-500">{{ $index + 1 }}</td>
@@ -219,6 +204,7 @@
                                 </span>
                             @endif
                             <div class="font-medium text-gray-800 capitalize">{{ $att?->keterangan ?? 'Hadir' }}</div>
+                            <span class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-bold {{ $wasEdited ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700' }}">{{ $wasEdited ? 'Pernah Diedit' : 'Asli' }}</span>
                         </td>
 
                         <!-- Action: Kelola Jam + Kelola Izin -->
@@ -258,7 +244,7 @@
                                                     <label class="block text-xs font-medium text-gray-700 mb-1">Jam Masuk (Format 24 Jam)</label>
                                                     <input type="text" name="check_in" value="{{ $att->check_in ? substr($att->check_in, 0, 5) : '' }}" placeholder="08:00" pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" maxlength="5" class="w-full rounded border-gray-300 text-xs font-mono time-24h" title="Format 24 jam (HH:mm, contoh: 08:00 / 14:30)">
                                                 </div>
-                                                <div>
+                                                @if(!$emp->is_night_guard)<div>
                                                     <label class="block text-xs font-medium text-gray-700 mb-1">Jam Istirahat (Format 24 Jam)</label>
                                                     <input type="text" name="break_out" value="{{ $att->break_out ? substr($att->break_out, 0, 5) : '' }}" placeholder="12:00" pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" maxlength="5" class="w-full rounded border-gray-300 text-xs font-mono time-24h" title="Format 24 jam (HH:mm, contoh: 12:00)">
                                                 </div>
@@ -266,9 +252,10 @@
                                                     <label class="block text-xs font-medium text-gray-700 mb-1">Jam Masuk Istirahat (Format 24 Jam)</label>
                                                     <input type="text" name="break_in" value="{{ $att->break_in ? substr($att->break_in, 0, 5) : '' }}" placeholder="13:00" pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" maxlength="5" class="w-full rounded border-gray-300 text-xs font-mono time-24h" title="Format 24 jam (HH:mm, contoh: 13:00)">
                                                 </div>
+                                                @endif
                                                 <div>
-                                                    <label class="block text-xs font-medium text-gray-700 mb-1">Jam Pulang (Format 24 Jam)</label>
-                                                    <input type="text" name="check_out" value="{{ $att->check_out ? substr($att->check_out, 0, 5) : '' }}" placeholder="17:00" pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" maxlength="5" class="w-full rounded border-gray-300 text-xs font-mono time-24h" title="Format 24 jam (HH:mm, contoh: 17:00 / 20:00)">
+                                                    <label class="block text-xs font-medium text-gray-700 mb-1">Jam Pulang ({{ $emp->is_night_guard ? 'hari berikutnya, 07:00' : 'Format 24 Jam' }})</label>
+                                                    <input type="text" name="check_out" value="{{ $att->check_out ? substr($att->check_out, 0, 5) : '' }}" placeholder="{{ $emp->is_night_guard ? '07:00' : '17:00' }}" pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$" maxlength="5" class="w-full rounded border-gray-300 text-xs font-mono time-24h" title="Format 24 jam">
                                                 </div>
                                             </div>
 
@@ -339,32 +326,7 @@
         </table>
     </div>
 
-    <!-- Status Bar & Aksi Bawah: Draft, Lock, Fix -->
-    <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row items-center justify-between gap-4">
-        <div>
-            <span class="text-xs text-gray-500">Kompilasi Harian Tanggal {{ \Carbon\Carbon::parse($dateStr)->format('d/m/Y') }}:</span>
-            <p class="text-sm font-semibold text-gray-800">
-                Pilih status untuk menyimpan dan memverifikasi data harian sebelum ditarik ke Rekap Bulanan.
-            </p>
-        </div>
-
-        <form action="{{ route('attendance.daily.status') }}" method="POST" class="flex items-center gap-2">
-            @csrf
-            <input type="hidden" name="date" value="{{ $dateStr }}">
-
-            <button type="submit" name="status" value="draft" class="px-4 py-2 rounded-lg text-xs font-bold transition {{ $compilation->status === 'draft' ? 'bg-gray-800 text-white shadow-md ring-2 ring-gray-400' : 'bg-gray-100 hover:bg-gray-200 text-gray-700' }}">
-                <i class="fas fa-pencil-alt mr-1"></i> Set DRAFT
-            </button>
-
-            <button type="submit" name="status" value="lock" class="px-4 py-2 rounded-lg text-xs font-bold transition {{ $compilation->status === 'lock' ? 'bg-amber-600 text-white shadow-md ring-2 ring-amber-400' : 'bg-amber-50 hover:bg-amber-100 text-amber-800' }}">
-                <i class="fas fa-lock mr-1"></i> Set LOCK
-            </button>
-
-            <button type="submit" name="status" value="fix" class="px-5 py-2 rounded-lg text-xs font-bold transition {{ $compilation->status === 'fix' ? 'bg-green-600 text-white shadow-md ring-2 ring-green-400' : 'bg-green-50 hover:bg-green-100 text-green-800' }}">
-                <i class="fas fa-check-double mr-1"></i> FIX SEMUA &amp; SIMPAN
-            </button>
-        </form>
-    </div>
+    <div class="text-xs text-gray-500">Data asli atau pernah diedit ditandai pada tiap baris. Penarikan payroll dilakukan dari Rekap Absensi.</div>
 </div>
 
 <template id="permit-row-template">

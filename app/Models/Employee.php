@@ -32,6 +32,7 @@ class Employee extends Model
         'leave_quota',
         'is_night_guard',
         'uang_jaga_malam',
+        'thr_rule',
     ];
 
     protected $casts = [

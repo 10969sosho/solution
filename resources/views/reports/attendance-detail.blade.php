@@ -12,7 +12,8 @@
             <input type="date" name="end_date" value="{{ $endDate }}" required class="w-full px-4 py-2 border rounded-lg">
             <select name="location" class="w-full px-4 py-2 border rounded-lg"><option value="">Semua lokasi</option>@foreach($locations as $loc)<option value="{{ $loc }}" @selected($location == $loc)>{{ $loc }}</option>@endforeach</select>
             <select name="position" class="w-full px-4 py-2 border rounded-lg"><option value="">Semua jabatan</option>@foreach($positions as $pos)<option value="{{ $pos }}" @selected($position == $pos)>{{ $pos }}</option>@endforeach</select>
-            <select name="employee_id" class="w-full px-4 py-2 border rounded-lg"><option value="">Semua karyawan</option>@foreach($employees as $emp)<option value="{{ $emp->id }}" @selected($employeeId == $emp->id)>{{ $emp->name }}</option>@endforeach</select>
+            <select name="employee_id" class="w-full px-4 py-2 border rounded-lg" data-searchable="true"><option value="">Semua karyawan</option>@foreach($employeeOptions as $emp)<option value="{{ $emp->id }}" @selected($employeeId == $emp->id)>{{ $emp->name }}</option>@endforeach</select>
+            <input type="search" name="search" value="{{ request('search') }}" placeholder="Cari nama" class="w-full px-4 py-2 border rounded-lg">
             <button class="px-6 py-2 bg-blue-600 text-white rounded-lg">Filter</button>
         </form>
     </div>

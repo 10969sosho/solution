@@ -115,6 +115,9 @@ class ReportController extends Controller
             ->orderBy('name');
 
         $employees = $query->with(['jabatan', 'golongan', 'lokasi'])->get();
+        $employeeOptions = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
 
         $start = Carbon::parse($startDate);
         $end = Carbon::parse($endDate);
@@ -195,6 +198,7 @@ class ReportController extends Controller
             'locations',
             'positions',
             'employees',
+            'employeeOptions',
             'potonganTerlamats'
         ));
     }
@@ -213,9 +217,13 @@ class ReportController extends Controller
             ->when($location, fn ($q) => $q->where('location', $location))
             ->when($position, fn ($q) => $q->where('position', $position))
             ->when($employeeId, fn ($q) => $q->where('id', $employeeId))
+            ->when($request->filled('search'), fn ($q) => $q->where('name', 'like', '%'.$request->input('search').'%'))
             ->orderBy('name');
 
         $employees = $query->with(['jabatan', 'golongan', 'lokasi'])->get();
+        $employeeOptions = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
 
         $start = Carbon::parse($startDate);
         $end = Carbon::parse($endDate);
@@ -270,6 +278,9 @@ class ReportController extends Controller
 
         $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
         $positions = Employee::where('status', 'active')->distinct()->pluck('position')->filter()->values();
+        $employeeOptions = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
 
         return view('reports.attendance-summary', compact(
             'summary',
@@ -280,7 +291,8 @@ class ReportController extends Controller
             'employeeId',
             'locations',
             'positions',
-            'employees'
+            'employees',
+            'employeeOptions'
         ));
     }
 
@@ -311,52 +323,86 @@ class ReportController extends Controller
      * - Semester 1: Januari - Juni
      * - Semester 2: Juli - Desember
      */
+    public function incompleteAttendance(Request $request)
+    {
+        $date = Carbon::parse($request->input('date', now()->toDateString()));
+        $employeeFilter = $request->input('employee_id');
+        $employeeSearch = $request->input('search');
+        $employeeList = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
+        $employees = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('id', $employeeFilter))
+            ->when($employeeSearch, fn ($q) => $q->where('name', 'like', '%'.$employeeSearch.'%'))
+            ->when($request->filled('location'), fn ($q) => $q->where('location', $request->input('location')))
+            ->when($request->filled('position'), fn ($q) => $q->where('position', $request->input('position')))
+            ->with(['jabatan', 'lokasi'])->orderBy('name')->get();
+        $incomplete = [];
+        foreach ($employees as $employee) {
+            $record = \App\Models\DailyAttendance::whereDate('date', $date->toDateString())->where('employee_id', $employee->id)->first();
+            if ($record) {
+                $times = collect(['check_in' => $record->check_in, 'break_out' => $record->break_out, 'break_in' => $record->break_in, 'check_out' => $record->check_out]);
+            } else {
+                $day = $this->attendanceService->processDay($employee, $date->copy());
+                $times = collect($day['check_locks'])->map(fn ($lock) => $lock['scan_time'] ?? null);
+            }
+            $missing = $times->filter(fn ($time) => ! $time)->keys()->all();
+            if ($missing) $incomplete[] = ['employee' => $employee, 'missing' => $missing];
+        }
+        $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
+        $positions = Employee::where('status', 'active')->distinct()->pluck('position')->filter()->values();
+        return view('reports.attendance-incomplete', ['date' => $date, 'incomplete' => $incomplete, 'employees' => $employeeList, 'locations' => $locations, 'positions' => $positions]);
+    }
+
     public function yearly(Request $request)
     {
-        $year = (int) $request->input('year', now()->year);
+        $startDate = $request->input('start_date', now()->startOfYear()->toDateString());
+        $endDate = $request->input('end_date', now()->toDateString());
         $location = $request->input('location');
         $position = $request->input('position');
+        $employeeId = $request->input('employee_id');
+        $search = $request->input('search');
 
         $query = Employee::query()
             ->where('status', 'active')
             ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
             ->when($location, fn ($q) => $q->where('location', $location))
             ->when($position, fn ($q) => $q->where('position', $position))
+            ->when($employeeId, fn ($q) => $q->where('id', $employeeId))
+            ->when($search, fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
             ->orderBy('name');
 
         $employees = $query->get();
+        $employeeOptions = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
 
-        $sem1Start = Carbon::create($year, 1, 1)->startOfDay();
-        $sem1End = Carbon::create($year, 6, 30)->endOfDay();
-        $sem2Start = Carbon::create($year, 7, 1)->startOfDay();
-        $sem2End = Carbon::create($year, 12, 31)->endOfDay();
+        $start = Carbon::parse($startDate)->startOfDay();
+        $end = Carbon::parse($endDate)->endOfDay();
+        abort_if($end->lt($start), 422, 'Sampai tanggal harus sama atau setelah dari tanggal.');
 
         $reportData = [];
 
         foreach ($employees as $employee) {
             // Cek di DailyAttendance
-            $sem1Dailies = \App\Models\DailyAttendance::where('employee_id', $employee->id)
-                ->whereBetween('date', [$sem1Start->toDateString(), $sem1End->toDateString()])
-                ->where('keterangan', 'libur')
-                ->count();
-
-            $sem2Dailies = \App\Models\DailyAttendance::where('employee_id', $employee->id)
-                ->whereBetween('date', [$sem2Start->toDateString(), $sem2End->toDateString()])
+            $totalLibur = \App\Models\DailyAttendance::where('employee_id', $employee->id)
+                ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
                 ->where('keterangan', 'libur')
                 ->count();
 
             $reportData[] = [
                 'employee' => $employee,
-                'sem1_libur' => $sem1Dailies,
-                'sem2_libur' => $sem2Dailies,
-                'total_libur' => $sem1Dailies + $sem2Dailies,
-                'leave_quota_yearly' => $employee->getEffectiveLeaveQuota() * 12,
+                'total_libur' => $totalLibur,
             ];
         }
 
         $locations = Employee::where('status', 'active')->distinct()->pluck('location')->filter()->values();
         $positions = Employee::where('status', 'active')->distinct()->pluck('position')->filter()->values();
 
-        return view('reports.yearly', compact('reportData', 'year', 'location', 'positions', 'locations'));
+        $employeeOptions = Employee::query()->where('status', 'active')
+            ->when(! auth()->user()->isSuperAdmin() && ! auth()->user()->isAdmin(), fn ($q) => $q->whereIn('position', config('hrms.operational_positions', [])))
+            ->orderBy('name')->get();
+        return view('reports.yearly', compact('reportData', 'startDate', 'endDate', 'location', 'position', 'employeeId', 'positions', 'locations', 'employeeOptions'));
     }
 }

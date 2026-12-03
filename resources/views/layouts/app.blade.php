@@ -6,6 +6,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'ADMS Dashboard')</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/css/tom-select.css">
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.3/dist/js/tom-select.complete.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
@@ -23,6 +25,7 @@
             50% { opacity: 0.5; }
         }
     </style>
+    @stack('styles')
 </head>
 <body class="bg-gray-100">
     <div class="flex h-screen overflow-hidden">
@@ -130,6 +133,9 @@
                         <a href="/reports/attendance-detail" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->is('reports/attendance-detail*') ? 'bg-blue-700 shadow-lg' : '' }}">
                             <i class="fas fa-clipboard-list w-5"></i><span class="ml-3">Laporan Absensi Rinci</span>
                         </a>
+                        <a href="{{ route('reports.attendanceIncomplete') }}" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->routeIs('reports.attendanceIncomplete') ? 'bg-blue-700 shadow-lg' : '' }}">
+                            <i class="fas fa-user-times w-5"></i><span class="ml-3">Laporan Absen Tidak Lengkap</span>
+                        </a>
                         <a href="/reports/attendance-summary" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->is('reports/attendance-summary*') ? 'bg-blue-700 shadow-lg' : '' }}">
                             <i class="fas fa-clipboard-check w-5"></i><span class="ml-3">Laporan Absen Ringkasan</span>
                         </a>
@@ -155,6 +161,9 @@
                         @if(auth()->user()?->canManagePayroll())
                         <a href="/payrolls" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->is('payrolls*') ? 'bg-blue-700 shadow-lg' : '' }}">
                             <i class="fas fa-money-check-alt w-5"></i><span class="ml-3">Payroll &amp; Slip Gaji</span>
+                        </a>
+                        <a href="{{ route('payrolls.thr') }}" class="flex items-center px-4 py-2.5 pl-12 rounded-lg hover:bg-blue-700 transition-colors {{ request()->routeIs('payrolls.thr*') ? 'bg-blue-700 shadow-lg' : '' }}">
+                            <i class="fas fa-gift w-5"></i><span class="ml-3">THR</span>
                         </a>
                         @endif
                     </div>
@@ -250,5 +259,10 @@
     </div>
 
     @stack('scripts')
+    <script>
+        document.querySelectorAll('select[data-searchable="true"]').forEach((select) => {
+            new TomSelect(select, { create: false, allowEmptyOption: true, maxOptions: 500 });
+        });
+    </script>
 </body>
 </html>

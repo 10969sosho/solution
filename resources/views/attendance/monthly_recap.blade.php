@@ -37,43 +37,18 @@
                     @csrf
                     <input type="hidden" name="year" value="{{ $year }}">
                     <input type="hidden" name="month" value="{{ $month }}">
-                    <button type="submit" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg shadow-sm transition flex items-center {{ !$allFixed ? 'opacity-50 cursor-not-allowed' : '' }}" {{ !$allFixed ? 'disabled title="Semua tanggal harus berstatus FIX terlebih dahulu"' : '' }}>
-                        <i class="fas fa-money-check-alt mr-2"></i> Tarik ke Penggajian
+                    <button type="submit" onclick="return confirm('Tarik rekap absensi periode ini ke penggajian? Pastikan data sudah diperiksa.')" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg shadow-sm transition flex items-center">
+                        <i class="fas fa-money-check-alt mr-2"></i> Tarik ke Penggajian dari Rekap Absensi
                     </button>
                 </form>
             @endif
         </div>
     </div>
 
-    <!-- Banner Validasi Status FIX -->
-    @if(!$allFixed)
-        <div class="bg-amber-50 border-l-4 border-amber-500 p-4 mb-6 rounded-r-xl flex items-center justify-between">
-            <div class="flex items-center">
-                <i class="fas fa-exclamation-triangle text-amber-500 text-xl mr-3"></i>
-                <div>
-                    <h4 class="text-sm font-bold text-amber-900">Validasi Kompilasi Harian Belum Lengkap</h4>
-                    <p class="text-xs text-amber-800 mt-0.5">
-                        Baru {{ $fixedDatesCount }} dari {{ $totalDays }} hari yang berstatus <strong>FIX</strong>. Seluruh tanggal harus Fix sebelum data dapat ditarik ke Penggajian.
-                    </p>
-                </div>
-            </div>
-            <a href="{{ route('attendance.compilation', ['year' => $year, 'month' => $month]) }}" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition shadow-sm">
-                Lihat List Kompilasi <i class="fas fa-arrow-right ml-1"></i>
-            </a>
-        </div>
-    @else
-        <div class="bg-emerald-50 border-l-4 border-emerald-500 p-4 mb-6 rounded-r-xl flex items-center justify-between">
-            <div class="flex items-center">
-                <i class="fas fa-check-circle text-emerald-500 text-xl mr-3"></i>
-                <div>
-                    <h4 class="text-sm font-bold text-emerald-900">Kompilasi Harian Lengkap &amp; Tervalidasi</h4>
-                    <p class="text-xs text-emerald-800 mt-0.5">
-                        Seluruh tanggal dalam periode ini telah berstatus <strong>FIX</strong>. Data siap digunakan untuk perhitungan penggajian bulanan.
-                    </p>
-                </div>
-            </div>
-        </div>
-    @endif
+    <!-- Informasi penarikan rekap -->
+    <div class="bg-emerald-50 border-l-4 border-emerald-500 p-4 mb-6 rounded-r-xl">
+        <p class="text-sm text-emerald-900">Periksa kembali data absensi, kemudian tekan tombol tarik untuk menggunakan rekap ini dalam penggajian.</p>
+    </div>
 
     <!-- Tabel Rekap Bulanan -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">

@@ -9,7 +9,7 @@
         <div>
             <h1 class="text-2xl font-bold text-gray-800">Jaga Malam</h1>
             <p class="text-sm text-gray-500">
-                Absensi petugas jaga malam (17:00 - 06:00). Penugasan &amp; nominal uang jaga malam diatur di
+                Absensi petugas jaga malam (17:00 - 07:00 hari berikutnya). Penugasan &amp; nominal uang jaga malam diatur di
                 <a href="{{ route('employees.index') }}" class="text-blue-600 hover:underline">Data Karyawan</a>.
             </p>
         </div>
